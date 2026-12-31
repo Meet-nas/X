@@ -1,14 +1,13 @@
 package com.x.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.x.ai.*
 import com.x.api.ApiProfile
@@ -27,11 +26,25 @@ import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-private enum class AiDialogStep { ACTIONS, API, RANGE, DATE, SCHEDULE, GENERATING, FAILED, RESULT, RENDERING, SAVING, SENDING, SENT, UNKNOWN }
+private enum class AiDialogStep { ACTIONS, API, RANGE, DATE, SCHEDULE, GENERATING, FAILED, RESULT, RENDERING, SAVING, SENDING, SENT, UNKNOWN, CONVERT_EMOJI, CONVERT_VOICE }
 private enum class AiResultStyle(val title: String) { TEXT("文字"), IMAGE("图片") }
 
 /** 「设置」页默认只固定模块设置与自定义开关，不预选功能开关。 */
 internal val DEFAULT_CUSTOM_SWITCHES: Set<String> = emptySet()
+
+/** 聊天总结预设时间范围选项。 */
+internal val SUMMARY_RANGE_PRESETS = listOf("今天", "昨天", "最近1小时", "最近24小时", "最近7天", "最近30天")
+
+/** 预设下标对应的总结时间范围，下标超出预设时由调用方使用自定义时间。 */
+internal fun summaryPresetRange(index: Int): AiTimeRange = when (index) {
+    0 -> AiTimeRange.today()
+    1 -> AiTimeRange.yesterday()
+    2 -> AiTimeRange.recent(1)
+    3 -> AiTimeRange.recent(24)
+    4 -> AiTimeRange.recent(168)
+    5 -> AiTimeRange.recent(720)
+    else -> throw IllegalArgumentException("未知的总结时间预设：$index")
+}
 
 /** 弹窗「设置」页里的功能主开关。 */
 internal data class AiShortcutSwitch(
@@ -66,7 +79,12 @@ internal fun AiConversationDialog(
         sendImage: (File, (Result<Boolean>) -> Unit) -> AiCancellation = { _, callback ->
             callback(Result.failure(IllegalStateException("图片发送通道未就绪"))); AiCancellation {}
         }, clearReplyContext: (((Result<Unit>) -> Unit) -> AiCancellation)? = null,
-        summaryStats: ((AiTimeRange, (String) -> Unit, (Result<AiSummaryStats>) -> Unit) -> AiCancellation)? = null
+        summaryStats: ((AiTimeRange, (String) -> Unit, (Result<AiSummaryStats>) -> Unit) -> AiCancellation)? = null,
+        imageToEmojiSub: Boolean = com.x.config.XSettings.DEFAULT_IMAGE_TO_EMOJI,
+        audioToVoiceSub: Boolean = com.x.config.XSettings.DEFAULT_AUDIO_TO_VOICE,
+        imageMasterOn: Boolean = false,
+        audioMasterOn: Boolean = false,
+        onToggleConvert: ((String, Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val operation = remember { AiUiOperation() }
@@ -78,8 +96,26 @@ internal fun AiConversationDialog(
     var statsOnly by remember { mutableStateOf(false) }
     var customPrompt by remember { mutableStateOf("") }
     var customActive by remember { mutableStateOf(false) }
-    var actionsTab by remember { mutableIntStateOf(0) }
-    var selected by remember { mutableStateOf(replySelected) }
+    val imageReady = imageMasterOn && imageToEmojiSub
+    val audioReady = audioMasterOn && audioToVoiceSub
+    fun initialShortcutOn(id: String, fallback: Boolean) =
+            shortcutSwitches.firstOrNull { it.id == id }?.checked ?: fallback
+    val initialSmartAnyOn = initialShortcutOn(WeChatFeatures.AI_SUMMARY.id, summaryEnabled) ||
+            initialShortcutOn(WeChatFeatures.API_MESSAGE.id, apiEnabled) ||
+            initialShortcutOn(WeChatFeatures.SCHEDULED_SEND.id, scheduledEnabled) ||
+            initialShortcutOn(WeChatFeatures.AI_REPLY.id, replyEnabled)
+    var actionsTab by remember {
+        mutableIntStateOf(assistantInitialActionsTab(initialSmartAnyOn || initialTask != null, imageReady || audioReady))
+    }
+    var convertBusy by remember { mutableStateOf(false) }
+    val convertImageFooter = remember { ResultFooterState() }
+    val convertVoiceFooter = remember { ResultFooterState() }
+    val apiFooter = remember { ResultFooterState() }
+    var apiBackRequest by remember { mutableIntStateOf(0) }
+    val replyControl = remember { AssistantReplyControl(replySelected) }
+    val smartRowsState = rememberScrollState()
+    val convertRowsState = rememberScrollState()
+    val settingRowsState = rememberScrollState()
     var replyState by remember { mutableStateOf<AiReplyStatus?>(null) }
     var preset by remember { mutableIntStateOf(0) }
     var output by remember { mutableStateOf(AiResultStyle.IMAGE) }
@@ -99,24 +135,18 @@ internal fun AiConversationDialog(
     val apiChannel = remember { ApiMediaRuntime.current }
     var apiSnapshot by remember { mutableStateOf<Pair<List<ApiProfile>, String>?>(null) }
     var apiCall by remember { mutableStateOf<AiCancellation?>(null) }
-    var replyCall by remember { mutableStateOf<AiCancellation?>(null) }
-    val presets = listOf("今天", "昨天", "最近1小时", "最近24小时", "最近7天")
+    val presets = SUMMARY_RANGE_PRESETS
     val labels = presets + "自定义"
-    fun presetRange(index: Int): AiTimeRange = when (index) {
-        0 -> AiTimeRange.today()
-        1 -> AiTimeRange.yesterday()
-        2 -> AiTimeRange.recent(1)
-        3 -> AiTimeRange.recent(24)
-        else -> AiTimeRange.recent(168)
-    }
     val colors = MiuixTheme.colorScheme
     val imageColors = AiReportColors(colors.surface.toArgb(), colors.surfaceContainer.toArgb(), colors.onSurface.toArgb(),
             colors.onSurfaceVariantSummary.toArgb(), colors.primary.toArgb())
     fun close() { operation.cancel(); onDismiss() }
     fun back() {
+        if (convertBusy && (step == AiDialogStep.CONVERT_EMOJI || step == AiDialogStep.CONVERT_VOICE)) return
+        if (step == AiDialogStep.API) { apiBackRequest++; return }
         operation.cancel(); message = ""
         step = when {
-            step == AiDialogStep.API -> AiDialogStep.ACTIONS
+            step == AiDialogStep.CONVERT_EMOJI || step == AiDialogStep.CONVERT_VOICE -> { actionsTab = 1; AiDialogStep.ACTIONS }
             step == AiDialogStep.RENDERING && document != null -> { output = AiResultStyle.TEXT; AiDialogStep.RESULT }
             step == AiDialogStep.DATE -> AiDialogStep.RANGE
             task == AiTask.SUMMARY && step in listOf(AiDialogStep.GENERATING, AiDialogStep.FAILED, AiDialogStep.RESULT) -> AiDialogStep.RANGE
@@ -128,6 +158,8 @@ internal fun AiConversationDialog(
     fun dismissByGesture() {
         when (step) {
             AiDialogStep.GENERATING, AiDialogStep.RENDERING, AiDialogStep.SAVING, AiDialogStep.SENDING -> Unit
+            AiDialogStep.SENT, AiDialogStep.UNKNOWN -> step = AiDialogStep.RESULT
+            AiDialogStep.CONVERT_EMOJI, AiDialogStep.CONVERT_VOICE -> if (!convertBusy) back()
             AiDialogStep.SCHEDULE -> scheduleChrome.back()
             else -> back()
         }
@@ -158,7 +190,7 @@ internal fun AiConversationDialog(
         val custom = task == AiTask.SUMMARY && !statsOnly && customPrompt.isNotBlank()
         if (task == AiTask.SUMMARY && !statsOnly && !conversationReady) { message = "会话尚未就绪，请稍候或返回重试"; return }
         val chosen = if (task == AiTask.SUMMARY) runCatching {
-            (if (preset >= presets.size) range else presetRange(preset)).also { it.validate() }
+            (if (preset >= presets.size) range else summaryPresetRange(preset)).also { it.validate() }
         }.getOrElse { message = "请选择有效起止时间，最长30天"; return } else null
         val chosenConversation = conversation
         generatedRange = chosen
@@ -191,8 +223,7 @@ internal fun AiConversationDialog(
             response.onSuccess { value ->
                 streamText = ""
                 result = value.text
-                if (task == AiTask.READ) step = AiDialogStep.RESULT
-                else if (custom) {
+                if (custom) {
                     document = null
                     step = AiDialogStep.RESULT
                 } else {
@@ -237,7 +268,7 @@ internal fun AiConversationDialog(
             val call = AiCall()
             operation.run("正在保存图片", call, { AiReportImage.saveToAlbum(context, current, call::check) }) { response ->
                 step = AiDialogStep.RESULT
-                message = response.fold({ "图片已保存到相册 Pictures/ChatSummaries" }, { it.message ?: "图片保存失败，可重试" })
+                message = response.fold({ "图片已保存到相册 Pictures/X" }, { it.message ?: "图片保存失败，可重试" })
             }
         }
     }
@@ -253,25 +284,24 @@ internal fun AiConversationDialog(
                     else response.exceptionOrNull()?.message ?: "未确认提交成功，请先查看原会话"
         }
     }
-    LaunchedEffect(replySelected) { if (step == AiDialogStep.ACTIONS) selected = replySelected }
+    LaunchedEffect(replySelected) { if (step == AiDialogStep.ACTIONS) replyControl.sync(replySelected) }
     DisposableEffect(Unit) {
         val subscription = observe { replyState = it }
         onDispose {
-            subscription.cancel(); operation.cancel(); apiCall?.cancel(); replyCall?.cancel(); HostResultBridge.cancel(0x58414905)
+            subscription.cancel(); operation.cancel(); apiCall?.cancel(); replyControl.cancel(); HostResultBridge.cancel(0x58414905)
             image?.let { old -> AiUiWork.run(block = { old.file.delete() }, callback = {}) }
         }
     }
-    LaunchedEffect(Unit) { if (initialTask == AiTask.READ) begin() }
     LaunchedEffect(show) { if (!show) operation.cancel() }
     LaunchedEffect(apiEnabled) {
         val channel = apiChannel ?: return@LaunchedEffect
         if (!apiEnabled || apiSnapshot != null) return@LaunchedEffect
         apiCall = channel.profiles { result -> result.onSuccess { apiSnapshot = it } }
     }
-    val footerReplyOn = shortcutSwitches.firstOrNull { it.id == WeChatFeatures.AI_REPLY.id }?.checked ?: replyEnabled
-    val replyFooterVisible = step == AiDialogStep.ACTIONS && actionsTab == 0 && footerReplyOn && selected && replyEnabled
     WindowDialog(show = show, title = when (step) {
         AiDialogStep.ACTIONS -> "模块助手"
+        AiDialogStep.CONVERT_EMOJI -> "图片转表情"
+        AiDialogStep.CONVERT_VOICE -> "音频转语音"
         AiDialogStep.API -> "API"
         AiDialogStep.DATE -> if (editStart) "开始时间" else "结束时间"
         AiDialogStep.SCHEDULE -> scheduleChrome.title
@@ -280,6 +310,10 @@ internal fun AiConversationDialog(
     }, summary = if (step == AiDialogStep.SCHEDULE) scheduleChrome.summary else conversation,
             onDismissRequest = { dismissByGesture() }, onDismissFinished = onDismissFinished) {
         val actions: @Composable ColumnScope.() -> Unit = {
+            if (message.isNotBlank() && step in listOf(AiDialogStep.RANGE, AiDialogStep.DATE,
+                        AiDialogStep.RESULT, AiDialogStep.SENT, AiDialogStep.UNKNOWN)) {
+                AiSupportingText(message)
+            }
             when (step) {
                 AiDialogStep.ACTIONS -> if (clearReplyContext == null) {
                     XDialogSingleAction("完成", enabled = !operation.busy, onClick = ::close)
@@ -289,7 +323,9 @@ internal fun AiConversationDialog(
                         message = ""
                     }
                 }, enabled = !operation.busy)
-                AiDialogStep.API -> Unit
+                AiDialogStep.API -> ResultFooterBar(apiFooter)
+                AiDialogStep.CONVERT_EMOJI -> ResultFooterBar(convertImageFooter, onCloseOverride = ::back)
+                AiDialogStep.CONVERT_VOICE -> ResultFooterBar(convertVoiceFooter, onCloseOverride = ::back)
                 AiDialogStep.SCHEDULE -> Unit
                 AiDialogStep.RANGE -> XDialogActions("生成", onPrimary = ::begin, onClose = ::back,
                         closeText = if (initialTask == null) "返回" else "取消")
@@ -299,16 +335,18 @@ internal fun AiConversationDialog(
                 }, onClose = { step = AiDialogStep.RANGE })
                 AiDialogStep.GENERATING, AiDialogStep.RENDERING -> XDialogSingleAction("取消", onClick = ::back)
                 AiDialogStep.FAILED -> XDialogActions("重试", onPrimary = ::begin, onClose = ::back, closeText = "返回")
-                AiDialogStep.RESULT -> if (task == AiTask.READ) XDialogActions("复制", onPrimary = ::copy, onClose = ::close, closeText = "关闭")
-                    else {
-                        val textOutput = customActive || output == AiResultStyle.TEXT
-                        XDialogActions("发送", onPrimary = ::sendResult, onClose = ::back, closeText = "返回",
-                                secondaryText = if (textOutput) "复制" else "保存",
-                                onSecondary = { if (textOutput) copy() else saveImage() })
-                    }
+                AiDialogStep.RESULT -> {
+                    val textOutput = customActive || output == AiResultStyle.TEXT
+                    val textReady = if (customActive) result.isNotBlank() else document != null
+                    val ready = if (textOutput) textReady else image != null
+                    XDialogActions("发送", onPrimary = ::sendResult, onClose = ::back, closeText = "返回",
+                            secondaryText = if (textOutput) "复制" else "保存",
+                            onSecondary = { if (textOutput) copy() else saveImage() },
+                            enabled = !operation.busy, primaryEnabled = ready, secondaryEnabled = ready)
+                }
                 AiDialogStep.SAVING, AiDialogStep.SENDING -> XDialogSingleAction("正在处理", enabled = false, onClick = {})
                 AiDialogStep.SENT, AiDialogStep.UNKNOWN -> XDialogActions("完成", onPrimary = ::close,
-                        onClose = { step = AiDialogStep.RESULT }, closeText = "返回")
+                        onClose = { step = AiDialogStep.RESULT }, closeText = "返回", enabled = !operation.busy)
             }
         }
         if (step == AiDialogStep.SCHEDULE) {
@@ -319,6 +357,7 @@ internal fun AiConversationDialog(
                         isNew = true,
                         runtime = scheduleRuntime,
                         chrome = scheduleChrome,
+                        fixedTarget = true,
                         onDismiss = {
                             scheduleTask = null
                             step = AiDialogStep.ACTIONS
@@ -328,7 +367,7 @@ internal fun AiConversationDialog(
             }
             return@WindowDialog
         }
-        if (step == AiDialogStep.RESULT && task == AiTask.SUMMARY) {
+        if (step == AiDialogStep.RESULT) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (customActive) {
                     SelectionContainer {
@@ -342,14 +381,14 @@ internal fun AiConversationDialog(
                     if (output == AiResultStyle.IMAGE) image?.let { AiReportImagePreview(it, Modifier.weight(1f, fill = false)) }
                     else document?.let { AiSummaryContent(it, Modifier.weight(1f, fill = false)) }
                 }
-                if (message.isNotBlank()) AiSupportingText(message)
                 actions()
             }
         } else XDialogForm(contentSpacing = if (step == AiDialogStep.RANGE) 8.dp else 12.dp,
-                actionsSpacing = if (step == AiDialogStep.API) 0.dp else 12.dp, actions = actions) {
+                actionsSpacing = 12.dp,
+                scrollContent = step != AiDialogStep.ACTIONS, actions = actions) {
             when (step) {
                 AiDialogStep.ACTIONS -> {
-                    XTabs(listOf("智能", "设置"), actionsTab, { actionsTab = it }, horizontalPadding = 16.dp)
+                    XTabs(listOf("智能", "转换", "设置"), actionsTab, { actionsTab = it }, horizontalPadding = 12.dp)
                     val switchesUsable = !operation.busy && onToggleShortcut != null
                     /** 按开关列表取状态，没有该项时用传入值。 */
                     fun featureOn(id: String, fallback: Boolean) = shortcutSwitches.firstOrNull { it.id == id }?.checked ?: fallback
@@ -357,133 +396,114 @@ internal fun AiConversationDialog(
                     val apiOn = featureOn(WeChatFeatures.API_MESSAGE.id, apiEnabled)
                     val scheduledOn = featureOn(WeChatFeatures.SCHEDULED_SEND.id, scheduledEnabled)
                     val replyOn = featureOn(WeChatFeatures.AI_REPLY.id, replyEnabled)
-                    val smartRows = buildList<@Composable () -> Unit> {
-                        add {
-                            XSwitchArrowRow("聊天总结",
-                                    summary = when {
-                                        !summaryOn -> "已关闭"
-                                        !summaryEnabled -> "会话尚未就绪，请稍候"
-                                        else -> "选择时间生成总结或本地统计"
-                                    },
-                                    icon = XIcons.Notes, checked = summaryOn, enabled = summaryOn && summaryEnabled && !operation.busy,
-                                    switchEnabled = switchesUsable, onCheckedChange = { onToggleShortcut?.invoke(WeChatFeatures.AI_SUMMARY.id, it) },
-                                    onClick = {
-                                        task = AiTask.SUMMARY; statsOnly = false; customPrompt = ""; customActive = false; step = AiDialogStep.RANGE; message = ""
-                                    })
-                        }
-                        add {
-                            XSwitchArrowRow("调用 API",
-                                    summary = when {
-                                        !apiOn -> "已关闭"
-                                        !apiEnabled -> "暂不可用"
-                                        else -> "选择接口生成结果"
-                                    },
-                                    icon = XIcons.Link, checked = apiOn, enabled = apiOn && apiEnabled && !operation.busy,
-                                    switchEnabled = switchesUsable, onCheckedChange = { onToggleShortcut?.invoke(WeChatFeatures.API_MESSAGE.id, it) },
-                                    onClick = { step = AiDialogStep.API; message = "" })
-                        }
-                        if (scheduleRuntime != null) add {
-                            XSwitchArrowRow("定时发送",
-                                    summary = when {
-                                        !scheduledOn -> "已关闭"
-                                        !scheduledEnabled -> "暂不可用"
-                                        else -> "设定时间自动发送消息"
-                                    },
-                                    icon = XIcons.Clock, checked = scheduledOn, enabled = scheduledOn && scheduledEnabled && !operation.busy,
-                                    switchEnabled = switchesUsable, onCheckedChange = { onToggleShortcut?.invoke(WeChatFeatures.SCHEDULED_SEND.id, it) },
-                                    onClick = {
-                                        val name = conversation.trim().takeIf {
-                                            it.isNotBlank() && it != talker && !it.endsWith("…") && !it.startsWith("AI ")
-                                        }.orEmpty()
-                                        scheduleTask = ScheduledSendLogic.Task(
-                                                id = ScheduledSendLogic.newId(),
-                                                targets = listOf(ScheduledSendLogic.Target(talker, name)),
-                                                plan = ScheduledSendLogic.Plan(
-                                                        onceAt = (System.currentTimeMillis() / 60_000L + 5L) * 60_000L
-                                                )
-                                        )
-                                        scheduleChrome.title = "新建定时任务"
-                                        scheduleChrome.summary = null
-                                        step = AiDialogStep.SCHEDULE
-                                        message = ""
-                                    })
-                        }
-                        add {
-                            XSwitchRow("自动回复",
-                                    summary = when {
-                                        !replyOn -> "功能未开启，打开后生效"
-                                        !replyEnabled -> "会话尚未就绪，请稍候"
-                                        group -> "本群仅 @我时回复"
-                                        else -> "回复此好友的新文字"
-                                    },
-                                    icon = XIcons.Members, checked = replyOn && selected,
-                                    enabled = (replyOn && replyEnabled || conversationReady) && !operation.busy, onCheckedChange = { value ->
-                                if (value && !replyOn) onToggleShortcut?.invoke(WeChatFeatures.AI_REPLY.id, true)
-                                val previous = selected
-                                selected = value
-                                message = if (value) "本会话已开启" else "本会话已关闭"
-                                replyCall?.cancel()
-                                replyCall = try {
-                                    toggleReply(value) { response ->
-                                        replyCall = null
-                                        response.onSuccess { selected = it; message = if (it) "本会话已开启" else "本会话已关闭" }
-                                                .onFailure { selected = previous; message = it.message ?: "保存失败" }
+                    val smartRows = buildList {
+                        add(AssistantItem(WeChatFeatures.AI_SUMMARY.id, "聊天总结",
+                                summary = assistantSummarySubtitle(summaryOn, summaryEnabled),
+                                icon = XIcons.Notes, checked = summaryOn, enabled = summaryOn && summaryEnabled && !operation.busy,
+                                switchEnabled = switchesUsable, onCheckedChange = { onToggleShortcut?.invoke(WeChatFeatures.AI_SUMMARY.id, it) },
+                                onClick = {
+                                    task = AiTask.SUMMARY; statsOnly = false; customPrompt = ""; customActive = false; step = AiDialogStep.RANGE; message = ""
+                                }))
+                        add(AssistantItem(WeChatFeatures.API_MESSAGE.id, "调用 API",
+                                summary = when {
+                                    !apiOn -> "已关闭"
+                                    !apiEnabled -> "暂不可用"
+                                    else -> "选择接口生成结果"
+                                },
+                                icon = XIcons.Link, checked = apiOn, enabled = apiOn && apiEnabled && !operation.busy,
+                                switchEnabled = switchesUsable, onCheckedChange = { onToggleShortcut?.invoke(WeChatFeatures.API_MESSAGE.id, it) },
+                                onClick = { step = AiDialogStep.API; message = "" }))
+                        if (scheduleRuntime != null) add(AssistantItem(WeChatFeatures.SCHEDULED_SEND.id, "定时发送",
+                                summary = when {
+                                    !scheduledOn -> "已关闭"
+                                    !scheduledEnabled -> "暂不可用"
+                                    else -> "设定时间自动发送消息"
+                                },
+                                icon = XIcons.Clock, checked = scheduledOn, enabled = scheduledOn && scheduledEnabled && !operation.busy,
+                                switchEnabled = switchesUsable, onCheckedChange = { onToggleShortcut?.invoke(WeChatFeatures.SCHEDULED_SEND.id, it) },
+                                onClick = {
+                                    val name = conversation.trim().takeIf {
+                                        it.isNotBlank() && it != talker && !it.endsWith("…") && !it.startsWith("AI ")
+                                    }.orEmpty()
+                                    scheduleTask = ScheduledSendLogic.Task(
+                                            id = ScheduledSendLogic.newId(),
+                                            targets = listOf(ScheduledSendLogic.Target(talker, name)),
+                                            plan = ScheduledSendLogic.Plan(
+                                                    onceAt = (System.currentTimeMillis() / 60_000L + 5L) * 60_000L
+                                            )
+                                    )
+                                    scheduleChrome.title = "新建定时任务"
+                                    scheduleChrome.summary = null
+                                    step = AiDialogStep.SCHEDULE
+                                    message = ""
+                                }))
+                        add(AssistantItem(WeChatFeatures.AI_REPLY.id, "自动回复",
+                                summary = assistantReplySummary(replyOn, replyEnabled, replyControl.selected,
+                                        replyControl.saving, group, replyState),
+                                icon = XIcons.Members, checked = replyOn && replyControl.selected,
+                                enabled = replyOn && replyEnabled && !operation.busy,
+                                switchEnabled = switchesUsable,
+                                onCheckedChange = { value ->
+                                    replyControl.toggle(value) { requested, callback ->
+                                        if (requested && !replyOn) onToggleShortcut?.invoke(WeChatFeatures.AI_REPLY.id, true)
+                                        toggleReply(requested, callback)
                                     }
-                                } catch (error: Exception) {
-                                    selected = previous
-                                    message = error.message ?: "保存失败"
-                                    null
-                                }
-                            })
-                        }
+                                }))
                     }
-                    val settingRows = buildList<@Composable () -> Unit> {
-                        add {
-                            XArrowRow("模块设置", "打开模块设置页", icon = XIcons.Settings,
-                                    enabled = !operation.busy && onOpenSettings != null, onClick = {
-                                onOpenSettings?.invoke()
-                            })
-                        }
-                        add {
-                            XArrowRow("自定义开关", if (customSwitchIds.isEmpty()) "选择要放在这里的常用功能开关"
+                    val settingRows = listOf(
+                            AssistantItem("module_settings", "模块设置", "打开模块设置页", icon = XIcons.Settings,
+                                    enabled = !operation.busy && onOpenSettings != null,
+                                    onClick = { onOpenSettings?.invoke() }),
+                            AssistantItem("custom_switches", "自定义开关", if (customSwitchIds.isEmpty()) "选择常用功能开关"
                                     else "已选 ${customSwitchIds.size} 个常用开关",
-                                    icon = XIcons.Tune, enabled = !operation.busy && onToggleShortcut != null) {
-                                dialogs.selectMany("自定义开关", selectedFirstChoices(customChoices, dialogCustomSwitches),
-                                        dialogCustomSwitches) { chosen ->
-                                    dialogCustomSwitches = chosen
-                                    onCustomSwitchesChange?.invoke(chosen)
-                                }
-                            }
-                        }
-                        customSwitchIds.forEach { id ->
-                            add {
-                                shortcutSwitches.firstOrNull { it.id == id }?.let { item -> key(item.id) {
-                                    XSwitchRow(item.title, item.summary, icon = item.icon, checked = item.checked,
-                                            enabled = item.enabled && !operation.busy,
-                                            onCheckedChange = { onToggleShortcut?.invoke(item.id, it) })
-                                } }
-                            }
+                                    icon = XIcons.Tune, enabled = !operation.busy && onToggleShortcut != null,
+                                    onClick = {
+                                        dialogs.selectMany("自定义开关", selectedFirstChoices(customChoices, dialogCustomSwitches),
+                                                dialogCustomSwitches) { chosen ->
+                                            dialogCustomSwitches = chosen
+                                            onCustomSwitchesChange?.invoke(chosen)
+                                        }
+                                    })
+                    )
+                    val customRows = customSwitchIds.mapNotNull { id ->
+                        shortcutSwitches.firstOrNull { it.id == id }?.let { item ->
+                            AssistantItem(item.id, item.title, item.summary, icon = item.icon, checked = item.checked,
+                                    enabled = item.enabled && !operation.busy && onToggleShortcut != null,
+                                    onCheckedChange = { onToggleShortcut?.invoke(item.id, it) })
                         }
                     }
-                    val footer: (@Composable () -> Unit)? = if (replyFooterVisible) {
-                        {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(replyState?.let(::replyStatusText) ?: "等待新消息", modifier = Modifier.weight(1f),
-                                        style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (message.isNotBlank()) Text(message, style = MiuixTheme.textStyles.footnote1,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    } else null
-                    XBoundedRows(maxRows = 4, rows = if (actionsTab == 0) smartRows else settingRows, footer = footer)
-                    if (operation.busy && operation.label != "正在清空上下文") XProgressCard(operation.label)
+                    val convertRows = listOf(
+                            AssistantItem(com.x.config.XSettings.KEY_AUDIO_TO_VOICE, "音频转语音",
+                                    assistantConvertSummary(audioReady, "选择音频发为语音"), icon = XIcons.Audio,
+                                    checked = audioToVoiceSub, enabled = audioReady && !operation.busy,
+                                    switchEnabled = !operation.busy && onToggleConvert != null,
+                                    onCheckedChange = { onToggleConvert?.invoke(com.x.config.XSettings.KEY_AUDIO_TO_VOICE, it) },
+                                    onClick = { if (audioReady) { step = AiDialogStep.CONVERT_VOICE; message = "" } }),
+                            AssistantItem(com.x.config.XSettings.KEY_IMAGE_TO_EMOJI, "图片转表情",
+                                    assistantConvertSummary(imageReady, "选择图片发为表情"), icon = XIcons.Emoji,
+                                    checked = imageToEmojiSub, enabled = imageReady && !operation.busy,
+                                    switchEnabled = !operation.busy && onToggleConvert != null,
+                                    onCheckedChange = { onToggleConvert?.invoke(com.x.config.XSettings.KEY_IMAGE_TO_EMOJI, it) },
+                                    onClick = { if (imageReady) { step = AiDialogStep.CONVERT_EMOJI; message = "" } })
+                    )
+                    val replyFailure = replyControl.error.ifBlank {
+                        if (replyOn && replyEnabled && replyControl.selected && replyState?.state == AiReplyState.FAILED)
+                            replyState?.let(::replyStatusText).orEmpty() else ""
+                    }
+                    AssistantPages(actionsTab, smartRows, convertRows, settingRows, customRows,
+                            smartRowsState, convertRowsState, settingRowsState,
+                            replyFailure = replyFailure, message = message,
+                            progress = operation.label.takeIf { operation.busy && it != "正在清空上下文" })
                 }
-                AiDialogStep.API -> ApiQuickPanel(talker = talker, enabled = apiEnabled && !operation.busy,
-                        onClose = ::back, initial = apiSnapshot, onLoaded = { apiSnapshot = it })
-                AiDialogStep.RANGE -> if (task == AiTask.SUMMARY) {
+                AiDialogStep.CONVERT_EMOJI -> ImageToEmojiConvertContent(talker = talker,
+                        footer = convertImageFooter, onBusyChange = { convertBusy = it })
+                AiDialogStep.CONVERT_VOICE -> AudioToVoiceConvertContent(talker = talker,
+                        footer = convertVoiceFooter, onBusyChange = { convertBusy = it })
+                AiDialogStep.API -> ApiQuickPanel(talker = talker, enabled = apiEnabled,
+                        onClose = { step = AiDialogStep.ACTIONS; message = "" },
+                        footer = apiFooter, onFinish = ::close, backRequest = apiBackRequest,
+                        initial = apiSnapshot, onLoaded = { apiSnapshot = it })
+                AiDialogStep.RANGE -> {
                     Column(Modifier.fillMaxWidth()) {
                         XFieldLabel("统计方式")
                         XTabs(listOf("AI 总结", "本地统计"), if (statsOnly) 1 else 0, { statsOnly = it == 1; message = "" },
@@ -491,10 +511,10 @@ internal fun AiConversationDialog(
                     }
                     XTabs(AiResultStyle.entries.map { it.title }, output.ordinal,
                             onSelected = { output = AiResultStyle.entries[it] }, horizontalPadding = 16.dp)
-                    XDialogHint(if (statsOnly) "仅在本机统计，不调用 AI" else "按所选时间生成总结，文字或图片可切换",
+                    XDialogHint(if (statsOnly) "仅在本机统计，不调用 AI" else "按时间生成，支持文字或图片",
                             modifier = Modifier.padding(horizontal = 4.dp))
                     XDropdownRow("时间范围", icon = XIcons.Clock, items = labels, selectedIndex = preset, onSelectedIndexChange = {
-                        preset = it; message = ""; if (it < presets.size) range = presetRange(it)
+                        preset = it; message = ""; if (it < presets.size) range = summaryPresetRange(it)
                     })
                     if (preset >= presets.size) {
                         XArrowRow("开始", AiTimeRange.format(range.start), icon = XIcons.Clock, onClick = {
@@ -509,11 +529,11 @@ internal fun AiConversationDialog(
                     XTextFieldRow("自定义总结", value = customPrompt, placeholder = "例如：统计昨天谁发了多少视频", singleLine = false, minLines = 1,
                             icon = XIcons.Edit, enabled = !statsOnly && !operation.busy,
                             supportingText = {
-                                if (statsOnly) "本地统计按固定模板汇总，不使用自定义要求"
-                                else "选填；按所选时间由 AI 直接回答，输出纯文字"
+                                if (statsOnly) "固定模板统计，不使用自定义要求"
+                                else "选填，按时间回答，输出纯文字"
                             },
                             onValueChange = { customPrompt = it; message = "" })
-                } else AiSupportingText("将这条消息整理为简短要点。")
+                }
                 AiDialogStep.DATE -> XDateTimePicker(date) { date = it }
                 AiDialogStep.GENERATING, AiDialogStep.RENDERING, AiDialogStep.SAVING, AiDialogStep.SENDING -> {
                     val shown = when (step) {
@@ -531,9 +551,6 @@ internal fun AiConversationDialog(
                 }
                 AiDialogStep.RESULT -> AiSummaryPreview(result)
                 AiDialogStep.SENT, AiDialogStep.UNKNOWN, AiDialogStep.SCHEDULE -> Unit
-            }
-            if (message.isNotBlank() && step != AiDialogStep.FAILED && !replyFooterVisible) {
-                AiSupportingText(message, Modifier.padding(horizontal = 16.dp))
             }
         }
     }

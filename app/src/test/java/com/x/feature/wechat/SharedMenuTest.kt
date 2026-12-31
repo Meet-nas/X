@@ -51,6 +51,7 @@ class SharedMenuTest {
         fun size(): Int = items.size
         fun getItem(index: Int): MenuItem = items[index]
         fun findItem(id: Int): MenuItem? = items.firstOrNull { it.itemId == id }
+        fun removeItem(id: Int) { items.removeAll { it.itemId == id } }
         fun add(group: Int, id: Int, order: Int, title: CharSequence): MenuItem {
             val item = Proxy.newProxyInstance(MenuItem::class.java.classLoader,
                     arrayOf(MenuItem::class.java)) { proxy, method, args ->
@@ -67,6 +68,23 @@ class SharedMenuTest {
             items.add(item)
             return item
         }
+    }
+
+    @Test fun `转朋友圈转语音相对收藏定位且多次构建不重复并可热移除`() {
+        val menu = Menu()
+        menu.add(7, 1, 1, "复制")
+        menu.add(7, 2, 2, "收藏")
+        MenuSupport.attach(menu, null, 3, 3, "复读", moveToFront = true)
+        MenuSupport.attach(menu, null, 4, 4, "修改", moveAfter = "复读")
+        repeat(2) {
+            MenuSupport.attach(menu, null, ChatMultiSelectBridge.MENU_ID, 5, ChatMultiSelectBridge.TITLE, moveBefore = "收藏")
+            MenuSupport.attach(menu, null, 0x7250, 6, "转语音", moveBefore = "收藏")
+        }
+        assertEquals(listOf("复读", "修改", "复制", "转朋友圈", "转语音", "收藏"), menu.items.map { it.title.toString() })
+        MenuSupport.remove(menu, ChatMultiSelectBridge.MENU_ID)
+        MenuSupport.remove(menu, 0x7250)
+        MenuSupport.remove(menu, 0x7250)
+        assertEquals(listOf("复读", "修改", "复制", "收藏"), menu.items.map { it.title.toString() })
     }
 
     @Test fun `修改紧跟复读且未开复读时置首并不重复添加`() {

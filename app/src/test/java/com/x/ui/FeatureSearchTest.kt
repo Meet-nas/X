@@ -133,11 +133,31 @@ class FeatureSearchTest {
     @Test
     fun sectionTitlesGroupByUseAndAreSearchable() {
         val emoji = feature.copy(id = "emoji_save", title = "表情保存", group = FeatureGroup.CHAT)
-        val chat = feature.copy(id = "plain_chat", title = "聊天消息", group = FeatureGroup.CHAT)
+        val chat = feature.copy(id = "repeat_message", title = "复读", group = FeatureGroup.CHAT)
+        val plain = feature.copy(id = "plain_chat", title = "普通聊天项", group = FeatureGroup.CHAT)
         assertEquals("语音与图片", emoji.sectionTitle())
-        assertEquals("聊天消息", chat.sectionTitle())
+        assertEquals("消息互动", chat.sectionTitle())
+        assertEquals("聊天", plain.sectionTitle())
+        assertEquals("工具", FeatureGroup.OTHER.title)
         assertEquals(listOf("emoji_save"), FeatureSearch(listOf(emoji, chat)).find("语音与图片").map { it.id })
-        assertEquals(listOf("emoji_save", "plain_chat"), FeatureSearch(listOf(emoji, chat)).find("聊天").map { it.id })
+        assertEquals(listOf("repeat_message"), FeatureSearch(listOf(emoji, chat)).find("消息互动").map { it.id })
+    }
+
+    @Test
+    fun chatAndToolSectionsUseLockedSectionNames() {
+        val chatSections = setOf("消息互动", "语音与图片", "状态与提醒")
+        val toolSections = setOf("好友与群聊", "设备与登录", "常用工具", "模块入口")
+        for (id in listOf("anti_revoke", "message_time", "video_to_voice", "quick_mark_read", "block_at_notification")) {
+            val section = feature.copy(id = id, group = FeatureGroup.CHAT).sectionTitle()
+            assertTrue("$id 应归入聊天子分区，实际 $section", section in chatSections)
+        }
+        for (id in listOf("profile_id", "tablet_mode", "fake_location", "plus_menu")) {
+            val section = feature.copy(id = id, group = FeatureGroup.OTHER).sectionTitle()
+            assertTrue("$id 应归入工具子分区，实际 $section", section in toolSections)
+        }
+        for (group in listOf(FeatureGroup.MOMENTS, FeatureGroup.ADS, FeatureGroup.PAYMENT)) {
+            assertEquals(group.title, feature.copy(id = "any_item", group = group).sectionTitle())
+        }
     }
 
     @Test

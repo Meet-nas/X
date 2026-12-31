@@ -238,6 +238,7 @@ internal fun ScheduledSendEditorContent(
         isNew: Boolean,
         runtime: ScheduledSendRuntime,
         chrome: ScheduledSendEditorChrome,
+        fixedTarget: Boolean = false,
         onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -290,7 +291,7 @@ internal fun ScheduledSendEditorContent(
     }
 
     LaunchedEffect(initial) {
-        if (initial.targets.isEmpty()) loadConversations()
+        if (!fixedTarget && initial.targets.isEmpty()) loadConversations()
     }
 
     fun pick(kind: ScheduledSendLogic.SegmentKind) {
@@ -566,16 +567,18 @@ internal fun ScheduledSendEditorContent(
                 }
         ) {
             if (draft.result.isNotBlank()) XDialogSummary("上次结果：${draft.result}")
-            XArrowRow(
-                    title = "会话",
-                    summary = sessionSummary(draft.targets),
-                    icon = XIcons.Members,
-                    enabled = !operation.busy,
-                    onClick = {
-                        step = EditorStep.CONVERSATION
-                        if (conversations.isEmpty()) loadConversations()
-                    }
-            )
+            if (!fixedTarget) {
+                XArrowRow(
+                        title = "会话",
+                        summary = sessionSummary(draft.targets),
+                        icon = XIcons.Members,
+                        enabled = !operation.busy,
+                        onClick = {
+                            step = EditorStep.CONVERSATION
+                            if (conversations.isEmpty()) loadConversations()
+                        }
+                )
+            }
             if (draft.segments.isEmpty()) {
                 XDialogSummary("尚未添加发送内容", "未添加内容")
             }

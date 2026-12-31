@@ -13,6 +13,8 @@ object XConfig {
     const val KEY_ANTI_REVOKE_SHOW_NATIVE_NOTICE = "anti_revoke_show_native_notice"
     const val KEY_ANTI_REVOKE_SELF_CUSTOM_NOTICE = "anti_revoke_self_custom_notice"
     const val KEY_TYPING_REPORT_BLOCK = "feature_block_typing_report_enabled"
+    const val KEY_QUICK_MARK_READ = "feature_quick_mark_read_enabled"
+    const val KEY_BLOCK_AT_NOTIFICATION = "feature_block_at_notification_enabled"
     const val KEY_FAKE_VOICE_DURATION = "feature_fake_voice_duration_enabled"
     const val KEY_FAKE_VOICE_DURATION_MS = "fake_voice_duration_ms"
     const val KEY_AUTO_ORIGINAL_IMAGE = "feature_auto_original_image_enabled"
@@ -57,6 +59,8 @@ object XConfig {
     const val KEY_SCHEDULED_SEND = "feature_scheduled_send_enabled"
     const val DEFAULT_ENABLED = true
     const val DEFAULT_TYPING_REPORT_BLOCK = false
+    const val DEFAULT_QUICK_MARK_READ = false
+    const val DEFAULT_BLOCK_AT_NOTIFICATION = false
     const val DEFAULT_FAKE_VOICE_DURATION = false
     const val DEFAULT_REMOVE_FORWARD_LIMIT = false
     const val DEFAULT_FAKE_VOICE_DURATION_MS = "1000"

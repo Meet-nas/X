@@ -15,6 +15,18 @@ internal data class ChangelogItem(
 
 internal val changelogEntries = listOf(
         ChangelogEntry(
+                version = "2.8.0",
+                title = "聊天互动与分组",
+                summary = "新增一键已读、屏蔽群@与转换面板。",
+                changes = listOf(
+                        ChangelogItem("聊天转朋友圈", "聊天图片与视频可一键转发到朋友圈，支持多选媒体及朋友圈动态转发。"),
+                        ChangelogItem("视频转语音", "长按聊天视频即可提取原声转为语音消息发送，支持发送前先试听。"),
+                        ChangelogItem("模块助手", "新增转换面板支持音频转语音与图片转表情，聊天总结支持最近30天范围。"),
+                        ChangelogItem("语音与图片助手", "语音支持转发与音频转语音，图片支持原图实况与合并，表情支持保存与转换。"),
+                        ChangelogItem("屏蔽群@通知", "按提醒类型拦截群@所有人、群公告与群成员@我的系统通知，保留会话未读红标。")
+                )
+        ),
+        ChangelogEntry(
                 version = "2.7.1",
                 title = "适配判定修复",
                 summary = "修复功能误判接口变化无法使用。",

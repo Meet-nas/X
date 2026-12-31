@@ -338,8 +338,6 @@ class AntiRevokeFeature : Feature {
             resolved: ChatBinding.MessageInfo?,
             self: Boolean
     ) {
-        val noticeEnabled = config.getBoolean(
-                XConfig.KEY_ANTI_REVOKE_NOTICE, XConfig.DEFAULT_ANTI_REVOKE_NOTICE)
         val selfCustom = config.getBoolean(
                 XConfig.KEY_ANTI_REVOKE_SELF_CUSTOM_NOTICE,
                 XConfig.DEFAULT_ANTI_REVOKE_SELF_CUSTOM_NOTICE)

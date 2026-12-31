@@ -11,6 +11,29 @@ class ConfigDocumentTest {
     private fun rejected(bytes: ByteArray, host: String = "wechat") =
             assertTrue(runCatching { ConfigDocument.decode(bytes, host) }.isFailure)
 
+    @Test fun `聊天转朋友圈子开关保留原键并仅随微信备份`() {
+        assertEquals("feature_chat_moments_forward_enabled", XSettings.KEY_CHAT_MOMENTS_FORWARD)
+        for (enabled in listOf(true, false)) {
+            val settings = mapOf(XSettings.KEY_CHAT_MOMENTS_FORWARD to enabled,
+                    XConfig.KEY_FAKE_SNS_FORWARD to false)
+            assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))
+            assertTrue(ConfigDocument.decode(ConfigDocument.encode(settings, "qq"), "qq").isEmpty())
+        }
+        rejected(input("""{"feature_chat_moments_forward_enabled":"true"}"""))
+        rejected(input("""{"feature_chat_moments_forward_enabled":true}""", "qq"), "qq")
+    }
+
+    @Test fun `一键已读加号菜单入口子开关仅随微信配置导入导出`() {
+        for (enabled in listOf(true, false)) {
+            val settings = mapOf(XSettings.KEY_QUICK_MARK_READ_MENU to enabled)
+            assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))
+            assertEquals(emptyMap<String, Any>(),
+                    ConfigDocument.decode(ConfigDocument.encode(settings, "qq"), "qq"))
+        }
+        rejected(input("""{"quick_mark_read_menu":"true"}"""))
+        rejected(input("""{"quick_mark_read_menu":true}""", "qq"), "qq")
+    }
+
     @Test fun `引用复读手势仅随微信配置导入导出`() {
         val flags = mapOf(XSettings.KEY_SWIPE_QUOTE to true, XSettings.KEY_SWIPE_REPEAT to false)
         assertEquals(flags, ConfigDocument.decode(ConfigDocument.encode(flags, "wechat"), "wechat"))
@@ -135,5 +158,32 @@ class ConfigDocumentTest {
     @Test fun `超大文件及长值拒绝`() {
         rejected(ByteArray(ConfigDocument.MAX_BYTES + 1))
         rejected(input("{\"ui_theme\":\"${"a".repeat(16385)}\"}"))
+    }
+
+    @Test fun `本体子开关随微信备份`() {
+        val keys = listOf(XSettings.KEY_SNS_FORWARD_MOMENT_ACTION, XSettings.KEY_SNS_DYNAMIC_ANTI_RECALL,
+                XSettings.KEY_LONG_PRESS_REPEAT, XSettings.KEY_EDIT_MESSAGE_CONTENT)
+        for (enabled in listOf(true, false)) {
+            val settings = keys.associateWith { enabled }
+            assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))
+            assertTrue(ConfigDocument.decode(ConfigDocument.encode(settings, "qq"), "qq").isEmpty())
+        }
+        for (key in keys) {
+            rejected(input("""{"$key":"true"}"""))
+            rejected(input("""{"$key":true}""", "qq"), "qq")
+        }
+    }
+
+    @Test fun `转换面板子开关随微信备份`() {
+        val keys = listOf(XSettings.KEY_IMAGE_TO_EMOJI, XSettings.KEY_AUDIO_TO_VOICE, XSettings.KEY_EMOJI_SAVE_ACTION)
+        for (enabled in listOf(true, false)) {
+            val settings = keys.associateWith { enabled }
+            assertEquals(settings, ConfigDocument.decode(ConfigDocument.encode(settings, "wechat"), "wechat"))
+            assertTrue(ConfigDocument.decode(ConfigDocument.encode(settings, "qq"), "qq").isEmpty())
+        }
+        for (key in keys) {
+            rejected(input("""{"$key":"true"}"""))
+            rejected(input("""{"$key":true}""", "qq"), "qq")
+        }
     }
 }

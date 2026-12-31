@@ -539,7 +539,8 @@ object AdaptationCheck {
             return
         }
         val fingerprint = prefs.getString(KEY_FINGERPRINT, "").orEmpty()
-        val needsRestart = AdaptationPromptPolicy.shouldSuggestRestart(late, latestResult?.restartRelevant == true)
+        val needsRestart = AdaptationPromptPolicy.shouldSuggestRestart(late,
+                latestResult?.restartRelevant == true, latestResult?.environmentIncomplete == false)
         PendingRestartState.record("adaptation", if (needsRestart) {
             "适配在页面出现后完成，建议重启，让已就绪功能从启动时完整加载。"
         } else null)

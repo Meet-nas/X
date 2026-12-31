@@ -5,8 +5,6 @@ import android.content.SharedPreferences
 import com.x.config.XConfig
 import com.x.data.XDataStore
 import kotlinx.serialization.json.*
-import com.x.feature.wechat.ApiMediaService
-import com.x.feature.wechat.FavoriteVoiceFeature
 import com.x.host.SelfAccount
 import java.security.MessageDigest
 
@@ -18,8 +16,7 @@ internal class AiStore(
                 context.applicationContext, XConfig.AI_DATA_NAMESPACE)
 ) : AiRouteRepository {
     private val app = context.applicationContext
-    private val cacheDirectories = listOf("x-summary-images", "x-summary-send", "x-ai-replies",
-            ApiMediaService.CACHE_DIRECTORY, FavoriteVoiceFeature.CACHE_DIRECTORY)
+    private val cacheDirectories = listOf("x-summary-images", "x-summary-send", "x-ai-replies")
 
     fun load(): AiOptions = activeProfile()?.let { it.settings.request(it.defaultModelId) } ?: AiOptions()
 
@@ -251,7 +248,7 @@ internal class AiStore(
             val directory = java.io.File(app.cacheDir, name)
             if (directory.exists()) check(directory.deleteRecursively() && !directory.exists()) { "AI 缓存清除失败" }
         }
-        return bytes
+        return (bytes - cacheBytes()).coerceAtLeast(0L)
     }
 
     private fun profileRows(): List<JsonObject> {

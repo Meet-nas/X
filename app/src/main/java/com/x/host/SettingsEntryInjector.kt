@@ -135,7 +135,7 @@ object SettingsEntryInjector {
         discoverySuffix = suffix
         XLog.i(
                 TAG,
-                "入口图标: 内置矢量图标（与加号菜单同款）模块=${apkPath?.substringAfterLast('/') ?: "-"}"
+                "入口图标: 桌面同轮廓镂空双气泡（加号菜单纯白，设置页跟标题色）模块=${apkPath?.substringAfterLast('/') ?: "-"}"
         )
         val settingsUi = loadSettingsUi(loader)
         if (featureId != null) {
@@ -527,11 +527,7 @@ object SettingsEntryInjector {
 
     /** 按标题栏文字色刷新入口颜色。 */
     private fun refreshEntryColor(activity: Activity, decor: ViewGroup, button: View) {
-        val color = titleTextColor(activity, decor).defaultColor
-        when (button) {
-            is EntryIconView -> button.setIconColor(color)
-            is TextView -> button.setTextColor(color)
-        }
+        (button as? EntryIconView)?.setIconColor(titleTextColor(activity, decor).defaultColor)
     }
 
     private fun titleTextColor(activity: Activity, decor: ViewGroup): ColorStateList {

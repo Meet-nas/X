@@ -6,13 +6,23 @@ import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
 /** 单声道 16 kHz PCM 的采样与时长。 */
-internal class PcmAudio(private val rate: Int, private val channels: Int, private val floating: Boolean = false) {
+internal class PcmAudio(
+        private val rate: Int,
+        private val channels: Int,
+        private val floating: Boolean = false,
+        private val maxDurationMs: Int = 60_000
+) {
     private val output = ByteArrayOutputStream()
+    private val maxInputSamples = rate.toLong() * maxDurationMs / 1000L
+    private val limitMessage = audioDurationLimitMessage(maxDurationMs)
     private var remainder = ByteArray(0)
     private var inputSamples = 0L
     private var nextPosition = 0L
     private var previous = 0.0
-    init { require(rate in 8000..192000 && channels in 1..8) { "不支持此音频采样率或声道数" } }
+    init {
+        require(rate in 8000..192000 && channels in 1..8) { "不支持此音频采样率或声道数" }
+        require(maxDurationMs > 0) { "音轨时长上限无效" }
+    }
     fun append(bytes: ByteArray) {
         val data = remainder + bytes
         val frameSize = channels * if (floating) 4 else 2
@@ -28,11 +38,11 @@ internal class PcmAudio(private val rate: Int, private val channels: Int, privat
         remainder = data.copyOfRange(complete, data.size)
     }
     private fun sample(current: Double) {
+        require(inputSamples < maxInputSamples) { limitMessage }
         val position = inputSamples * SAMPLE_RATE
         while (nextPosition <= position) {
             val fraction = if (inputSamples == 0L) 1.0 else (nextPosition - (inputSamples - 1) * SAMPLE_RATE).toDouble() / SAMPLE_RATE
             val value = (previous + (current - previous) * fraction).roundToInt().coerceIn(-32768, 32767)
-            require(output.size() / 2 < SAMPLE_RATE * 60) { "语音超过 60 秒，请缩短文字后重新生成" }
             output.write(value and 255); output.write(value shr 8 and 255)
             nextPosition += rate
         }
@@ -42,7 +52,16 @@ internal class PcmAudio(private val rate: Int, private val channels: Int, privat
     fun finish(): ByteArray {
         require(remainder.isEmpty()) { "音频采样数据不完整" }
         require(output.size() > 0) { "未解码到有效音频" }
-        return output.toByteArray()
+        val pcm = output.toByteArray()
+        val length = ((inputSamples * SAMPLE_RATE + rate - 1) / rate * 2).toInt()
+        if (pcm.size == length) return pcm
+        val tail = previous.roundToInt().coerceIn(-32768, 32767)
+        return pcm.copyOf(length).also { result ->
+            for (index in pcm.size until length step 2) {
+                result[index] = tail.toByte()
+                result[index + 1] = (tail shr 8).toByte()
+            }
+        }
     }
     companion object {
         const val SAMPLE_RATE = 16000
@@ -52,6 +71,17 @@ internal class PcmAudio(private val rate: Int, private val channels: Int, privat
             putShort(1); putShort(1); putInt(SAMPLE_RATE); putInt(SAMPLE_RATE * 2); putShort(2); putShort(16)
             put("data".toByteArray()); putInt(pcm.size); put(pcm)
         }.array()
+    }
+}
+
+internal fun audioDurationLimitMessage(maxDurationMs: Int): String =
+        if (maxDurationMs % 1000 == 0) "音轨超过 ${maxDurationMs / 1000} 秒，暂不支持转换" else "音轨超过 $maxDurationMs 毫秒，暂不支持转换"
+
+/** 共享音轨转换的时长边界。 */
+internal object AudioTrackPolicy {
+    fun duration(microseconds: Long, maxDurationMs: Int = 60_000) {
+        require(microseconds >= 0) { "音轨时长无效" }
+        require(microseconds <= maxDurationMs * 1_000L) { audioDurationLimitMessage(maxDurationMs) }
     }
 }
 

@@ -8,7 +8,10 @@ internal object AdaptationPromptPolicy {
     fun installedLate(indexed: Boolean, resolved: Int, firstResumeAt: Long): Boolean =
             indexed && resolved > 0 && firstResumeAt > 0L
 
-    fun shouldSuggestRestart(installedLate: Boolean, hasInstalledAnchoredFeature: Boolean): Boolean =
-            installedLate && hasInstalledAnchoredFeature
+    fun shouldSuggestRestart(
+            installedLate: Boolean,
+            hasInstalledAnchoredFeature: Boolean,
+            environmentComplete: Boolean
+    ): Boolean = environmentComplete && installedLate && hasInstalledAnchoredFeature
 
 }

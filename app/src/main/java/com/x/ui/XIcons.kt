@@ -3,15 +3,17 @@ package com.x.ui
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AddCircle
 import top.yukonga.miuix.kmp.icon.symbol.Ai
+import top.yukonga.miuix.kmp.icon.symbol.AppUpdate
 import top.yukonga.miuix.kmp.icon.symbol.Audio
 import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Background
 import top.yukonga.miuix.kmp.icon.symbol.Backup
 import top.yukonga.miuix.kmp.icon.symbol.BackupData
-import top.yukonga.miuix.kmp.icon.symbol.BottomSplitScreen1
+import top.yukonga.miuix.kmp.icon.symbol.BottomSplitScreenFill
 import top.yukonga.miuix.kmp.icon.symbol.Calculator
 import top.yukonga.miuix.kmp.icon.symbol.Clear
+import top.yukonga.miuix.kmp.icon.symbol.Clock
 import top.yukonga.miuix.kmp.icon.symbol.CollapseList
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Currency
@@ -19,11 +21,10 @@ import top.yukonga.miuix.kmp.icon.symbol.CurrencyConversion
 import top.yukonga.miuix.kmp.icon.symbol.Data
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
-import top.yukonga.miuix.kmp.icon.symbol.DisplayBrightness
 import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.ErrorBold
 import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.icon.symbol.Extract
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
@@ -33,7 +34,7 @@ import top.yukonga.miuix.kmp.icon.symbol.GameConsole
 import top.yukonga.miuix.kmp.icon.symbol.Gift
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Hide
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.HorizontalSplit
 import top.yukonga.miuix.kmp.icon.symbol.IdCard
 import top.yukonga.miuix.kmp.icon.symbol.Image
@@ -43,8 +44,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Keyboard
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.Location
+import top.yukonga.miuix.kmp.icon.symbol.MarkAllAsRead
 import top.yukonga.miuix.kmp.icon.symbol.Lock
-import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.Log
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.Moments
 import top.yukonga.miuix.kmp.icon.symbol.MyDevice
@@ -63,8 +65,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Replace
 import top.yukonga.miuix.kmp.icon.symbol.Save
 import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Security2
-import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
+import top.yukonga.miuix.kmp.icon.symbol.SecurityCheck
+import top.yukonga.miuix.kmp.icon.symbol.SecurityCheckFill
 import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Share
@@ -74,8 +76,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Sleep
 import top.yukonga.miuix.kmp.icon.symbol.Smile
 import top.yukonga.miuix.kmp.icon.symbol.Steps
 import top.yukonga.miuix.kmp.icon.symbol.Stopwatch
-import top.yukonga.miuix.kmp.icon.symbol.SuperXiaoai
-import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
+import top.yukonga.miuix.kmp.icon.symbol.SunFill
+import top.yukonga.miuix.kmp.icon.symbol.SuperXiaoAi
 import top.yukonga.miuix.kmp.icon.symbol.Tags
 import top.yukonga.miuix.kmp.icon.symbol.Tasks
 import top.yukonga.miuix.kmp.icon.symbol.Theme
@@ -83,7 +85,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.icon.symbol.Undo
 import top.yukonga.miuix.kmp.icon.symbol.VerticalSplit
 import top.yukonga.miuix.kmp.icon.symbol.Video
-import top.yukonga.miuix.kmp.icon.symbol.Waiting
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -92,7 +93,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 internal object XIcons {
     val AddCircle by lazy { MiuixIcons.Symbol.AddCircle.toImageVector() }
     val Ai by lazy { MiuixIcons.Symbol.Ai.toImageVector() }
-    val Assistant by lazy { MiuixIcons.Symbol.SuperXiaoai.toImageVector() }
+    val Assistant by lazy { MiuixIcons.Symbol.SuperXiaoAi.toImageVector() }
     val Xposed by lazy { xposedIcon() }
     val ArrowRight by lazy { MiuixIcons.Symbol.Next.toImageVector(weight = SymbolWeights.Light) }
     val Audio by lazy { MiuixIcons.Symbol.Audio.toImageVector() }
@@ -103,7 +104,7 @@ internal object XIcons {
     val Calculator by lazy { MiuixIcons.Symbol.Calculator.toImageVector() }
     val Copy by lazy { MiuixIcons.Symbol.Copy.toImageVector() }
     val Delete by lazy { MiuixIcons.Symbol.Delete.toImageVector() }
-    val Diagnostics by lazy { MiuixIcons.Symbol.Log1.toImageVector() }
+    val Diagnostics by lazy { MiuixIcons.Symbol.Log.toImageVector() }
     val Document by lazy { MiuixIcons.Symbol.Document.toImageVector() }
     val Download by lazy { MiuixIcons.Symbol.Download.toImageVector() }
     val Edit by lazy { MiuixIcons.Symbol.Edit.toImageVector() }
@@ -111,7 +112,7 @@ internal object XIcons {
     val Forward by lazy { MiuixIcons.Symbol.Forward.toImageVector() }
     val GridView by lazy { MiuixIcons.Symbol.GridView.toImageVector() }
     val Hide by lazy { MiuixIcons.Symbol.Hide.toImageVector() }
-    val Home by lazy { MiuixIcons.Symbol.HomeScreen.toImageVector() }
+    val Home by lazy { MiuixIcons.Symbol.HomeFill.toImageVector() }
     val IdCard by lazy { MiuixIcons.Symbol.IdCard.toImageVector() }
     val Image by lazy { MiuixIcons.Symbol.Image.toImageVector() }
     val Import by lazy { MiuixIcons.Symbol.Import.toImageVector() }
@@ -119,6 +120,7 @@ internal object XIcons {
     val Link by lazy { MiuixIcons.Symbol.Link.toImageVector() }
     val ListView by lazy { MiuixIcons.Symbol.ListView.toImageVector() }
     val Location by lazy { MiuixIcons.Symbol.Location.toImageVector() }
+    val MarkAllAsRead by lazy { MiuixIcons.Symbol.MarkAllAsRead.toImageVector() }
     val Lock by lazy { MiuixIcons.Symbol.Lock.toImageVector() }
     val Members by lazy { MiuixIcons.Symbol.SharedMembers.toImageVector() }
     val Messages by lazy { MiuixIcons.Symbol.Messages.toImageVector() }
@@ -136,7 +138,7 @@ internal object XIcons {
     val Send by lazy { MiuixIcons.Symbol.Send.toImageVector() }
     val Settings by lazy { MiuixIcons.Symbol.Settings.toImageVector() }
     val Share by lazy { MiuixIcons.Symbol.Share.toImageVector() }
-    val Shield by lazy { MiuixIcons.Symbol.Security2.toImageVector() }
+    val Shield by lazy { MiuixIcons.Symbol.SecurityCheck.toImageVector() }
     val Show by lazy { MiuixIcons.Symbol.Show.toImageVector() }
     val Smartphone by lazy { MiuixIcons.Symbol.MyDevice.toImageVector() }
     val Source by lazy { MiuixIcons.Symbol.OpenWithOtherApp.toImageVector() }
@@ -154,10 +156,10 @@ internal object XIcons {
     val Blur by lazy { MiuixIcons.Symbol.Background.toImageVector() }
     val ExpandLess by lazy { MiuixIcons.Symbol.CollapseList.toImageVector() }
     val ExpandMore by lazy { MiuixIcons.Symbol.ExpandList.toImageVector() }
-    val FloatingBar by lazy { MiuixIcons.Symbol.BottomSplitScreen1.toImageVector() }
+    val FloatingBar by lazy { MiuixIcons.Symbol.BottomSplitScreenFill.toImageVector() }
     val Restart by lazy { MiuixIcons.Symbol.Refresh.toImageVector() }
     val TypingOff by lazy { MiuixIcons.Symbol.Keyboard.toImageVector() }
-    val UpdateOff by lazy { MiuixIcons.Symbol.SystemUpdate.toImageVector() }
+    val UpdateOff by lazy { MiuixIcons.Symbol.AppUpdate.toImageVector() }
     val RockPaperScissors by lazy { MiuixIcons.Symbol.Smile.toImageVector() }
     val Repeat by lazy { MiuixIcons.Symbol.Replace.toImageVector() }
     val Heart by lazy { MiuixIcons.Symbol.Favorites.toImageVector() }
@@ -169,13 +171,13 @@ internal object XIcons {
     val RedPacket by lazy { MiuixIcons.Symbol.Gift.toImageVector() }
     val AdsOff by lazy { MiuixIcons.Symbol.Prohibit.toImageVector() }
     val Clear by lazy { MiuixIcons.Symbol.Clear.toImageVector() }
-    val DeviceCheck by lazy { MiuixIcons.Symbol.SecurityStatus.toImageVector() }
+    val DeviceCheck by lazy { MiuixIcons.Symbol.SecurityCheckFill.toImageVector() }
     val TextSize by lazy { MiuixIcons.Symbol.Extract.toImageVector() }
-    val Sun by lazy { MiuixIcons.Symbol.DisplayBrightness.toImageVector() }
+    val Sun by lazy { MiuixIcons.Symbol.SunFill.toImageVector() }
     val Moon by lazy { MiuixIcons.Symbol.Sleep.toImageVector() }
     val HorizontalSpacing by lazy { MiuixIcons.Symbol.HorizontalSplit.toImageVector() }
     val VerticalSpacing by lazy { MiuixIcons.Symbol.VerticalSplit.toImageVector() }
-    val Warning by lazy { MiuixIcons.Symbol.Error1.toImageVector() }
+    val Warning by lazy { MiuixIcons.Symbol.ErrorBold.toImageVector() }
     val Database by lazy { MiuixIcons.Symbol.Data.toImageVector() }
-    val Clock by lazy { MiuixIcons.Symbol.Waiting.toImageVector() }
+    val Clock by lazy { MiuixIcons.Symbol.Clock.toImageVector() }
 }

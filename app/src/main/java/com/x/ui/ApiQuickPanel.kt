@@ -2,6 +2,7 @@ package com.x.ui
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -27,7 +28,9 @@ import com.x.ui.components.*
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class ApiQuickStep { EDIT, GENERATING, CONVERTING, RESULT, SENDING, SENT }
+internal enum class ApiQuickStep { EDIT, GENERATING, CONVERTING, RESULT, SENDING, SENT }
+
+private const val API_IMAGE_SAVE_CODE = 0x58415001
 
 /** 按预览用途采样解码，避免大图整张读入内存。 */
 private fun decodePreview(file: File): ImageBitmap? {
@@ -39,10 +42,26 @@ private fun decodePreview(file: File): ImageBitmap? {
     return android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)?.asImageBitmap()
 }
 
+private fun imageExtension(file: File): String {
+    val ext = file.extension.lowercase()
+    if (ext in setOf("png", "jpg", "jpeg", "webp", "gif")) return ext
+    val detected = runCatching {
+        file.inputStream().use { input ->
+            val head = ByteArray(16)
+            val read = input.read(head)
+            MediaSave.extOf(if (read > 0) head.copyOf(read) else ByteArray(0))
+        }
+    }.getOrDefault("png")
+    return if (detected in setOf("png", "jpg", "webp", "gif")) detected else "png"
+}
+
 /** 加号面板里的接口调用：选接口、填参数、生成并按结果发送或保存。 */
 @Composable
 internal fun ApiQuickPanel(talker: String, enabled: Boolean,
                            onClose: () -> Unit,
+                           footer: ResultFooterState,
+                           onFinish: () -> Unit,
+                           backRequest: Int = 0,
                            initial: Pair<List<ApiProfile>, String>? = null,
                            onLoaded: (Pair<List<ApiProfile>, String>) -> Unit = {}) {
     val context = LocalContext.current
@@ -50,6 +69,7 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
     val service = remember { ApiMediaRuntime.current }
     val owner = remember(service) { service?.account().orEmpty() }
     val operation = remember { AiUiOperation() }
+    val legacyQueue = remember { LegacyImageSaveQueue(context, API_IMAGE_SAVE_CODE) }
     val startRows = initial?.first.orEmpty()
     var profiles by remember { mutableStateOf(startRows) }
     var profileId by remember {
@@ -66,14 +86,17 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
     var fraction by remember { mutableFloatStateOf(0f) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(false) }
+    var legacyBusy by remember { mutableStateOf(false) }
     val usable = profiles.filter { it.enabled }
     val profile = usable.firstOrNull { it.id == profileId }
-    val busy = operation.busy
+    val busy = operation.busy || legacyBusy
 
     fun stopPreview() {
         player?.let { media -> try { media.release() } catch (_: Exception) {} }
         player = null
         playing = false
+        preparing = false
     }
 
     fun reset() {
@@ -104,6 +127,7 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
 
     fun convert(current: ApiMediaResult) {
         val channel = service ?: return
+        stopPreview(); audio = null
         step = ApiQuickStep.CONVERTING; stage = "正在解码音频"; fraction = 0.25f; message = ""
         operation.start("正在转换", { done -> channel.convert(owner, current, { value ->
             if (step == ApiQuickStep.CONVERTING) { stage = value.text; value.fraction?.let { fraction = it } }
@@ -119,6 +143,7 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
         runCatching { ApiRequest.build(selected, inputs) }.exceptionOrNull()?.let {
             message = it.message ?: "请检查请求参数"; return
         }
+        audio = null
         step = ApiQuickStep.GENERATING; stage = "正在连接接口"; fraction = 0.02f; message = ""
         operation.start("正在请求接口", { done -> channel.download(owner, selected, inputs, { value ->
             if (step == ApiQuickStep.GENERATING) { stage = value.text; value.fraction?.let { fraction = it } }
@@ -131,16 +156,17 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
     }
 
     fun preview() {
-        if (playing) { stopPreview(); return }
+        if (playing || preparing) { stopPreview(); return }
         val file = audio?.preview ?: return
         stopPreview()
+        preparing = true
         val next = MediaPlayer()
         player = next
         try {
             next.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             next.setDataSource(file.absolutePath)
-            next.setOnPreparedListener { if (player === it) { it.start(); playing = true } }
+            next.setOnPreparedListener { if (player === it) { preparing = false; it.start(); playing = true } }
             next.setOnCompletionListener { if (player === it) stopPreview() }
             next.setOnErrorListener { _, _, _ -> stopPreview(); message = "试听失败，可重试或直接发送"; true }
             next.prepareAsync()
@@ -178,12 +204,40 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
         operation.start("正在保存文件", { done ->
             AiUiWork.run(block = {
                 val bytes = current.file.readBytes()
-                MediaSave.save(context, "接口", bytes, MediaSave.extOf(bytes))
+                val ext = current.file.extension.ifBlank { MediaSave.extOf(bytes) }
+                MediaSave.save(context, "接口", bytes, ext)
             }, callback = done)
         }) { response ->
             val saved = response.getOrNull()
             if (saved != null) { step = ApiQuickStep.SENT; message = "已保存到 ${saved.absolutePath}" }
             else message = response.exceptionOrNull()?.message ?: "保存失败，可重试"
+        }
+    }
+
+    fun saveImages() {
+        val files = media?.media?.allFiles().orEmpty()
+        if (files.isEmpty() || busy) return
+        message = ""
+        if (Build.VERSION.SDK_INT < 29) {
+            legacyBusy = true
+            legacyQueue.start(files) { result ->
+                legacyBusy = false
+                message = result.fold({ count ->
+                    if (count == 0) "已取消保存" else if (count > 1) "已保存 $count 张图片到所选位置" else "图片已保存到所选位置"
+                }, { it.message ?: "图片保存失败，可重试" })
+            }
+        } else {
+            operation.run("正在保存图片", block = {
+                files.forEachIndexed { index, file ->
+                    val ext = imageExtension(file)
+                    saveImageToAlbum(context, file, "接口图片-${System.currentTimeMillis()}-$index.$ext", imageMimeOf(file))
+                }
+                files.size
+            }) { response ->
+                message = response.fold({ count ->
+                    if (count > 1) "已保存 $count 张图片到相册 Pictures/X" else "图片已保存到相册 Pictures/X"
+                }, { it.message ?: "图片保存失败，可重试" })
+            }
         }
     }
 
@@ -193,10 +247,43 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
         message = if (UiSupport.copy(context, "接口结果", current)) "已复制" else "复制失败"
     }
 
-    LaunchedEffect(Unit) { if (!loaded) load() }
-    DisposableEffect(Unit) { onDispose { operation.cancel(); stopPreview(); service?.release(media) } }
+    fun handleBack() {
+        when (step) {
+            ApiQuickStep.EDIT -> onClose()
+            ApiQuickStep.GENERATING -> {
+                operation.cancel(); step = ApiQuickStep.EDIT; message = "已取消"
+            }
+            ApiQuickStep.CONVERTING -> {
+                operation.cancel()
+                if (media?.media?.kind == ApiKind.AUDIO) {
+                    step = ApiQuickStep.RESULT; message = "已取消转换，可重试"
+                } else {
+                    step = ApiQuickStep.EDIT; message = "已取消"
+                }
+            }
+            ApiQuickStep.RESULT -> { stopPreview(); step = ApiQuickStep.EDIT; message = "" }
+            ApiQuickStep.SENT -> step = ApiQuickStep.RESULT
+            ApiQuickStep.SENDING -> Unit
+        }
+    }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    var lastBackRequest by remember { mutableIntStateOf(backRequest) }
+    LaunchedEffect(backRequest) {
+        if (backRequest != lastBackRequest) { lastBackRequest = backRequest; handleBack() }
+    }
+    LaunchedEffect(Unit) { if (!loaded) load() }
+    DisposableEffect(Unit) {
+        onDispose {
+            legacyQueue.cancel()
+            operation.cancel()
+            stopPreview()
+            service?.release(media)
+            HostResultBridge.cancel(API_IMAGE_SAVE_CODE)
+            footer.reset()
+        }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (step) {
             ApiQuickStep.EDIT -> if (!loaded) {
                 AiSupportingText(operation.label.ifBlank { "正在读取接口" }, Modifier.padding(horizontal = 16.dp))
@@ -268,26 +355,69 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
                         if (total > 4) AiSupportingText("另有 ${total - 4} 张图片")
                     }
                 }
+                if (operation.busy && step == ApiQuickStep.RESULT) XProgressCard(operation.label)
             }
         }
-        if (message.isNotBlank()) AiSupportingText(message, Modifier.padding(horizontal = 16.dp))
+    }
+    SideEffect {
+        footer.message = message
+        footer.closeText = "返回"
+        footer.onClose = ::handleBack
+        footer.secondaryText = null
+        footer.onSecondary = null
+        footer.secondaryEnabled = false
+        footer.singleActionText = null
+        footer.enabled = !busy
+        footer.primaryEnabled = !busy
         when (step) {
-            ApiQuickStep.EDIT -> XDialogActions("生成", onPrimary = ::generate, onClose = onClose, closeText = "返回",
-                    enabled = enabled && !busy && profile != null)
-            ApiQuickStep.GENERATING, ApiQuickStep.CONVERTING -> XDialogSingleAction("取消", onClick = {
-                operation.cancel(); step = ApiQuickStep.EDIT; message = "已取消"
-            })
-            ApiQuickStep.SENDING -> XDialogSingleAction("正在提交", enabled = false, onClick = {})
-            ApiQuickStep.SENT -> XDialogSingleAction("完成", onClick = onClose)
+            ApiQuickStep.EDIT -> {
+                footer.primaryText = "生成"
+                footer.primaryEnabled = enabled && !busy && profile != null
+                footer.onPrimary = ::generate
+            }
+            ApiQuickStep.GENERATING, ApiQuickStep.CONVERTING -> {
+                footer.singleActionText = "取消"
+                footer.singleActionEnabled = true
+                footer.onSingleAction = ::handleBack
+            }
+            ApiQuickStep.SENDING -> {
+                footer.singleActionText = "正在提交"
+                footer.singleActionEnabled = false
+                footer.onSingleAction = {}
+            }
+            ApiQuickStep.SENT -> {
+                footer.primaryText = "完成"
+                footer.enabled = true
+                footer.primaryEnabled = true
+                footer.onPrimary = onFinish
+            }
             ApiQuickStep.RESULT -> when (media?.media?.kind) {
-                ApiKind.TEXT -> XDialogActions("发送", onPrimary = ::submitResult, onClose = { step = ApiQuickStep.EDIT },
-                        closeText = "返回", secondaryText = "复制", onSecondary = ::copyResult)
-                ApiKind.IMAGE -> XDialogActions("发送图片", onPrimary = ::submitResult, onClose = { step = ApiQuickStep.EDIT }, closeText = "返回")
-                ApiKind.VIDEO -> XDialogActions("发送视频", onPrimary = ::submitResult, onClose = { step = ApiQuickStep.EDIT }, closeText = "返回")
-                ApiKind.CARD -> XDialogActions("发送卡片", onPrimary = ::submitResult, onClose = { step = ApiQuickStep.EDIT }, closeText = "返回")
-                ApiKind.FILE -> XDialogActions("保存文件", onPrimary = ::saveFile, onClose = { step = ApiQuickStep.EDIT }, closeText = "返回")
-                else -> XDialogActions("发送语音", onPrimary = ::submitResult, onClose = { step = ApiQuickStep.EDIT }, closeText = "返回",
-                        secondaryText = if (playing) "停止试听" else "试听", onSecondary = ::preview, enabled = audio != null)
+                ApiKind.TEXT -> {
+                    footer.primaryText = "发送"; footer.onPrimary = ::submitResult
+                    footer.secondaryText = "复制"; footer.secondaryEnabled = !busy
+                    footer.onSecondary = ::copyResult
+                }
+                ApiKind.IMAGE -> {
+                    footer.primaryText = "发送图片"; footer.onPrimary = ::submitResult
+                    footer.secondaryText = "保存"
+                    footer.secondaryEnabled = !busy && media?.media?.allFiles()?.isNotEmpty() == true
+                    footer.onSecondary = ::saveImages
+                }
+                ApiKind.VIDEO -> { footer.primaryText = "发送视频"; footer.onPrimary = ::submitResult }
+                ApiKind.CARD -> { footer.primaryText = "发送卡片"; footer.onPrimary = ::submitResult }
+                ApiKind.FILE -> { footer.primaryText = "保存文件"; footer.onPrimary = ::saveFile }
+                else -> if (audio != null) {
+                    footer.primaryText = "发送语音"
+                    footer.primaryEnabled = !busy
+                    footer.onPrimary = ::submitResult
+                    footer.secondaryText = if (playing || preparing) "停止试听" else "试听"
+                    footer.secondaryEnabled = !busy
+                    footer.onSecondary = ::preview
+                } else {
+                    footer.primaryText = "重试转换"
+                    footer.primaryEnabled = !busy && media != null
+                    footer.onPrimary = { media?.let(::convert) }
+                }
             }
         }
     }

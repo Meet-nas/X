@@ -421,6 +421,28 @@ class HostWriteApi internal constructor(private val context: FeatureContext,
         return db
     }
 
+    /** 存在未读消息、免打扰未读或 @ 未读的全部会话用户名；查询失败返回 null。须在后台线程调用。 */
+    @Synchronized
+    internal fun unreadConversationUsernames(): List<String>? {
+        val database = messageDb() ?: return null
+        val query = dbQuery ?: return null
+        return try {
+            val cursor = query.invoke(database, QuickMarkReadPlan.UNREAD_SQL, arrayOf<String>())
+                    as? android.database.Cursor ?: return null
+            val result = ArrayList<String>()
+            cursor.use {
+                while (it.moveToNext()) {
+                    val username = it.getString(0)
+                    if (!username.isNullOrBlank()) result.add(username)
+                }
+            }
+            result
+        } catch (t: Throwable) {
+            XLog.w(TAG, "未读会话查询失败 $t")
+            null
+        }
+    }
+
     /** 会话里是否已有相同内容的系统提示。 */
     @Synchronized
     internal fun hasSystemNotice(talker: String, content: String): Boolean {

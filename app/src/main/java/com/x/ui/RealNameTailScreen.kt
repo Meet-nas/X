@@ -49,7 +49,7 @@ internal fun RealNameTailDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "资料页查询脱敏实名",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = enabled,
                     enabled = available,

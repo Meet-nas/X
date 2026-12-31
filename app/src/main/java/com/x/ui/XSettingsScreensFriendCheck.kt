@@ -54,7 +54,7 @@ internal fun FriendCheckDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "逐个检测好友关系，进度自动保存",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = feature.enabled,
                     enabled = available,

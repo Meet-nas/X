@@ -74,13 +74,14 @@ internal fun GroupActivityScreen(
             XToast.show(context, "当前登录账号已变化，请重新打开")
             return
         }
-        val saved = runCatching { policy.save(chat.groupActivity, owner) }.getOrElse {
-            XToast.show(context, it.message ?: "群聊设置保存失败")
+        val saved = try {
+            policy.save(chat.groupActivity, owner)
+        } catch (error: Exception) {
+            XToast.show(context, error.message ?: "群聊设置保存失败")
             return
         }
-        if (!enabled && feature.enabled) onToggle(feature.id, false)
         onText(XSettings.KEY_GROUP_ACTIVITY, saved)
-        if (enabled && !feature.enabled) onToggle(feature.id, true)
+        if (enabled != feature.enabled) onToggle(feature.id, enabled)
         onBack()
     }
     XPage(scroll, topInset = top, contentBottomPadding = bottom, bottomBar = {
@@ -98,7 +99,7 @@ internal fun GroupActivityScreen(
             )
         }
         group(title = "本机提示 · 仅自己可见") {
-            XSwitchRow("系统插入提示", "退群和群昵称变化时自动插入群内提示",
+            XSwitchRow("系统插入提示", "退群或改名时插入提示",
                     XIcons.Notes, policy.local, controls) {
                 policy = policy.copy(local = it)
             }

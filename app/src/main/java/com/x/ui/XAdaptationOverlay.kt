@@ -125,7 +125,7 @@ object XAdaptationOverlay {
     private val attentionFeatures = mutableStateOf<List<String>>(emptyList())
 
     /** 本轮适配没跑完，正文只说原因，不列功能。 */
-    private val initializationFailed = mutableStateOf(false)
+    private val checkIncomplete = mutableStateOf(false)
 
     private val restarting = mutableStateOf(false)
 
@@ -216,7 +216,7 @@ object XAdaptationOverlay {
             issues.value = detail
             attentionCount.intValue = attention
             attentionFeatures.value = features
-            initializationFailed.value = detail.any { it.id == "initialization" }
+            checkIncomplete.value = adaptationCheckIncomplete(detail)
             body.value = report
             facts.value = reportFacts
             status.value = ""
@@ -259,7 +259,7 @@ object XAdaptationOverlay {
         improved.value = false
         attentionCount.intValue = 0
         attentionFeatures.value = emptyList()
-        initializationFailed.value = false
+        checkIncomplete.value = false
         issues.value = result?.issues.orEmpty()
         body.value = result?.body() ?: "适配已完成，已就绪功能可继续使用。"
         facts.value = result?.facts() ?: AdaptationFacts(
@@ -296,7 +296,7 @@ object XAdaptationOverlay {
         issues.value = detail
         attentionCount.intValue = attention
         attentionFeatures.value = features
-        initializationFailed.value = detail.any { it.id == "initialization" }
+        checkIncomplete.value = adaptationCheckIncomplete(detail)
         restarting.value = false
         body.value = report
         facts.value = reportFacts
@@ -396,7 +396,7 @@ object XAdaptationOverlay {
                 issues.value = emptyList()
                 attentionCount.intValue = 0
                 attentionFeatures.value = emptyList()
-                initializationFailed.value = false
+                checkIncomplete.value = false
                 restarting.value = false
                 body.value = ""
                 facts.value = AdaptationFacts.EMPTY
@@ -447,7 +447,7 @@ object XAdaptationOverlay {
             val issueList = updated?.issues
             val attention = updated?.attentionFeatureCount ?: 0
             val titles = updated?.affectedFeatureTitles.orEmpty()
-            val initFailed = issueList?.any { it.id == "initialization" } == true
+            val incomplete = adaptationCheckIncomplete(issueList.orEmpty())
             activity.runOnUiThread {
                 if (current !== mount || !dialogVisible.value) return@runOnUiThread
                 if (result.ran) {
@@ -460,8 +460,8 @@ object XAdaptationOverlay {
                         issueList?.let { issues.value = it }
                         attentionCount.intValue = attention
                         attentionFeatures.value = titles
-                        initializationFailed.value = initFailed
-                        completed.value = !updated.requiresAttention && !restart.value && !result.improved
+                        checkIncomplete.value = incomplete
+                        completed.value = !incomplete && !updated.requiresAttention && !restart.value && !result.improved
                     }
                 } else {
                     status.value = "实时重查未执行，以上是启动时的结果"
@@ -521,7 +521,7 @@ object XAdaptationOverlay {
             }
         }
         LaunchedEffect(mount, parsing.value, completed.value) {
-            if (!parsing.value && !completed.value && attentionCount.intValue > 0) {
+            if (!parsing.value && !completed.value && (checkIncomplete.value || attentionCount.intValue > 0)) {
                 withFrameNanos { }
                 delay(RECHECK_DELAY_MS)
                 if (current === mount) startRecheck(mount)
@@ -529,7 +529,7 @@ object XAdaptationOverlay {
         }
         val title = when {
             parsing.value -> "正在适配"
-            attentionCount.intValue > 0 -> "适配检查"
+            checkIncomplete.value || attentionCount.intValue > 0 -> "适配检查"
             restart.value || improved.value || completed.value -> "适配完成"
             else -> "适配检查"
         }
@@ -576,6 +576,7 @@ object XAdaptationOverlay {
             ParsePhase.INSTALLING -> "正在安装功能"
             ParsePhase.COMPLETE -> when {
                 parsing.value -> "正在完成适配"
+                checkIncomplete.value -> "适配未完成"
                 attentionCount.intValue > 0 -> "部分功能待适配"
                 improved.value -> "部分功能待重启生效"
                 needsRestart -> "适配完成，建议重启"
@@ -641,7 +642,7 @@ object XAdaptationOverlay {
                             color = MiuixTheme.colorScheme.onSurface
                     )
                     val names = attentionFeatures.value
-                    if (names.isNotEmpty() && !initializationFailed.value) {
+                    if (names.isNotEmpty() && !checkIncomplete.value) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             names.forEach { name ->
                                 Text(
@@ -667,7 +668,7 @@ object XAdaptationOverlay {
 
     /** 结论标题：只显示功能数量。 */
     private fun summaryTitle(): String = when {
-        initializationFailed.value -> "适配未完成"
+        checkIncomplete.value -> "适配未完成"
         attentionCount.intValue > 0 -> "${attentionCount.intValue} 个功能暂不可用"
         else -> "适配已完成"
     }
@@ -675,7 +676,7 @@ object XAdaptationOverlay {
     /** 结论说明：受影响功能已在上面逐条列出，这里只补入口与重启提示。 */
     private fun summaryHint(): String = buildString {
         when {
-            initializationFailed.value -> append("宿主适配没有跑完，可在诊断页查看原因。")
+            checkIncomplete.value -> append("宿主适配没有跑完，可在诊断页查看原因。")
             attentionCount.intValue > 0 -> append("其余功能不受影响，完整明细见诊断页。")
             else -> append("已就绪功能可继续使用。")
         }
@@ -692,7 +693,7 @@ object XAdaptationOverlay {
                 parsing = parsing.value,
                 finishing = progressState.value.phase == ParsePhase.COMPLETE,
                 needsRestart = restart.value || improved.value,
-                requiresAttention = attentionCount.intValue > 0
+                requiresAttention = checkIncomplete.value || attentionCount.intValue > 0
         )
         when (action) {
             AdaptationDialogAction.BACKGROUND -> XDialogSingleAction("后台继续") { dismissParsing(mount) }

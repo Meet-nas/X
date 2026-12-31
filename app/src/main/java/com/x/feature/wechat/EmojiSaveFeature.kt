@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.View
 import android.widget.Toast
 import com.x.config.XConfig
+import com.x.config.XSettings
 import com.x.core.XLog
 import com.x.diagnostics.FeatureCapability
 import com.x.feature.Feature
@@ -20,7 +21,7 @@ private const val ISSUE_DECODER = "表情解密接口未命中"
 private const val MENU_EMOJI_SAVE = 0x584D454D
 private const val TITLE_SAVE = "保存"
 
-/** 保存表情包：长按表情消息把表情解码成图片存到相册。 */
+/** 表情助手：长按表情保存为图片，并支持模块助手图片转表情。 */
 class EmojiSaveFeature : Feature {
 
     /** 功能元数据。 */
@@ -28,6 +29,10 @@ class EmojiSaveFeature : Feature {
 
     /** 登记表情保存菜单动作。 */
     override fun install(context: FeatureContext) {
+        if (context.isMainProcess) {
+            ConvertRuntime.attachEmoji(context)
+            AiChatSummaryEntry.installShared(context)
+        }
         val loader = context.loader
         if (EmojiSaveSupport.decoderAvailable(loader)) {
             FeatureCapability.clearRuntime(spec.id, ISSUE_DECODER)
@@ -46,6 +51,10 @@ class EmojiSaveFeature : Feature {
                         reuseTitle = TITLE_SAVE,
                         moveAfter = "复读",
                         fallbackToFront = true,
+                        enabled = {
+                            FeatureSwitch.on(context.config, XSettings.KEY_EMOJI_SAVE_ACTION,
+                                    XSettings.DEFAULT_EMOJI_SAVE_ACTION)
+                        },
                         accepts = { info ->
                             EmojiSaveSupport.decoderAvailable(loader) && EmojiSaveLogic.accepts(info)
                         },

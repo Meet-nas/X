@@ -43,6 +43,12 @@ object MenuSupport {
         return null
     }
 
+    /** 移除指定模块项并通知宿主菜单。 */
+    fun remove(menu: Any?, itemId: Int) {
+        invoke(menu, "removeItem", arrayOf(INT_TYPE), arrayOf<Any?>(itemId))
+        itemsList(menu)?.removeAll { it is MenuItem && it.itemId == itemId }
+    }
+
     /** 菜单是否已有同名项。 */
     fun hasTitle(menu: Any?, title: String): Boolean = findByTitle(menu, title) != null
 

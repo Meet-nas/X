@@ -40,10 +40,19 @@ internal object AiChatSummaryEntry {
             val footer = synchronized(buttons) { buttons[view]?.first?.get() }
             val target = ChatFooterBinding.room(footer)
             val activity = UiSupport.activityOf(view)
+            val config = context.config
+            fun convertReady(): Boolean =
+                    (FeatureSwitch.on(config, WeChatFeatures.EMOJI_SAVE.configKey, WeChatFeatures.EMOJI_SAVE.defaultEnabled) &&
+                            config.getBoolean(com.x.config.XSettings.KEY_IMAGE_TO_EMOJI,
+                                    com.x.config.XSettings.DEFAULT_IMAGE_TO_EMOJI)) ||
+                            (FeatureSwitch.on(config, WeChatFeatures.VOICE_FORWARD.configKey, WeChatFeatures.VOICE_FORWARD.defaultEnabled) &&
+                                    config.getBoolean(com.x.config.XSettings.KEY_AUDIO_TO_VOICE,
+                                            com.x.config.XSettings.DEFAULT_AUDIO_TO_VOICE))
             val available = {
                 AiRuntime.current?.let { it.enabled(AiTask.SUMMARY) || it.enabled(AiTask.REPLY) } == true ||
                         ApiMediaRuntime.current?.enabled() == true ||
-                        ScheduledSendFeature.current()?.snapshot?.value?.enabled == true
+                        ScheduledSendFeature.current()?.snapshot?.value?.enabled == true ||
+                        convertReady()
             }
             if (view != null && view.isShown && footer != null && !target.isNullOrBlank() && available() &&
                     AiText.conversation(target) && activity != null) {

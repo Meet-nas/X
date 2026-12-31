@@ -140,25 +140,59 @@ class SnsMomentMediaParserTest {
         assertNotNull(snapshot.nativeContentObj)
     }
 
-    @Test fun `非媒体动态链接可由摘要地址兜底且纯文本仍可转发`() {
-        val card = SnsTimelineSnapshotParser.parse(Timeline(
-                ContentObj = ContentObj(e = 7, f = "标题"),
-                snsExcerptUrl = "https://example.com/share"
-        ))!!
-        assertEquals("标题\nhttps://example.com/share", card.text)
-        assertEquals("https://example.com/share", card.link)
-        assertEquals("", card.coverUrl)
-        assertTrue(card.hasMedia.not())
+    @Test fun `未知类型仍可提取摘要但不因文字链接封面或原生对象冒充支持`() {
+        for (type in listOf(0, 7, 99)) {
+            val snapshot = SnsTimelineSnapshotParser.parse(Timeline(
+                    ContentDesc = "原动态正文",
+                    ContentObj = ContentObj(e = type, f = "标题", h = listOf(CardMedia("cover", 2,
+                            "https://example.com/cover.jpg", "https://example.com/thumb.jpg"))),
+                    snsExcerptUrl = "https://example.com/share"
+            ))!!
+            assertEquals(type, snapshot.type)
+            assertEquals("原动态正文\n标题\nhttps://example.com/share", snapshot.text)
+            assertEquals("https://example.com/share", snapshot.link)
+            assertEquals("https://example.com/thumb.jpg", snapshot.coverUrl)
+            assertNotNull(snapshot.nativeContentObj)
+            assertFalse(snapshot.isText)
+            assertFalse(snapshot.isImage)
+            assertFalse(snapshot.isVideo)
+            assertFalse(snapshot.isCard)
+            assertFalse(snapshot.hasMedia)
+            assertFalse(snapshot.hasCard)
+            assertTrue(snapshot.unsupported)
+        }
+    }
 
+    @Test fun `type2仅用原动态正文转发且不误归卡片`() {
         val text = SnsTimelineSnapshotParser.parse(Timeline(
-                ContentDesc = "正文",
-                ContentObj = ContentObj(e = 2)
+                ContentDesc = "  正文\n第二行  ",
+                ContentObj = ContentObj(e = SnsSnapshot.TEXT, f = "不是正文", g = "https://example.com/ignore",
+                        h = listOf(CardMedia("cover", 2, "https://example.com/cover.jpg", ""))),
+                snsExcerptUrl = "https://example.com/ignore"
         ))!!
-        assertEquals("正文", text.text)
-        assertEquals("", text.link)
-        assertTrue(text.isCard)
+        assertEquals("正文\n第二行", text.text)
+        assertEquals(text.text, text.caption)
+        assertEquals(SnsSnapshot.TEXT, text.type)
+        assertTrue(text.isText)
+        assertFalse(text.isCard)
+        assertFalse(text.isImage)
+        assertFalse(text.isVideo)
+        assertFalse(text.hasCard)
+        assertFalse(text.hasMedia)
         assertFalse(text.unsupported)
+        assertTrue(text.media.isEmpty())
+        assertEquals("", text.link)
+        assertEquals("", text.coverUrl)
+        assertEquals("", text.title)
+        assertNull(text.nativeContentObj)
+    }
 
+    @Test fun `空type2不借用标题链接或封面转发`() {
+        assertNull(SnsTimelineSnapshotParser.parse(Timeline(
+                ContentDesc = "  ", ContentObj = ContentObj(e = SnsSnapshot.TEXT, f = "标题",
+                        g = "https://example.com/article")
+        )))
+        assertTrue(SnsSnapshot("empty", "  ", SnsSnapshot.TEXT, emptyList()).unsupported)
         assertNull(SnsTimelineSnapshotParser.parse(Timeline(ContentObj = ContentObj(e = 3))))
     }
 
@@ -204,9 +238,31 @@ class SnsMomentMediaParserTest {
             assertTrue(snapshot.isCard)
             assertTrue(snapshot.hasCard)
             assertFalse(snapshot.hasMedia)
-            assertFalse(snapshot.unsupported)
+            assertEquals(route == SnsCardRoute.UNSUPPORTED, snapshot.unsupported)
             assertEquals(route, snapshot.cardRoute())
         }
+    }
+
+    @Test fun `已知卡片没有原生内容时不借文案链接或封面降级`() {
+        for (type in SnsSnapshot.CARD_TYPES) {
+            val snapshot = SnsSnapshot("missing-native", "正文", type, emptyList(),
+                    link = "https://example.com/article", coverUrl = "https://example.com/cover.jpg")
+            assertTrue(snapshot.isCard)
+            assertFalse(snapshot.hasCard)
+            assertFalse(snapshot.isText)
+            assertTrue("type=$type", snapshot.unsupported)
+        }
+    }
+
+    @Test fun `链接卡片摘要地址可兜底但不改变类型`() {
+        val snapshot = SnsTimelineSnapshotParser.parse(Timeline(
+                ContentObj = ContentObj(e = SnsSnapshot.LINK_CARD, f = "标题"),
+                snsExcerptUrl = "https://example.com/share"
+        ))!!
+        assertEquals("https://example.com/share", snapshot.link)
+        assertTrue(snapshot.hasCard)
+        assertFalse(snapshot.unsupported)
+        assertEquals(SnsCardRoute.LINK, snapshot.cardRoute())
     }
 
     private class FinderFeed(val title: String)

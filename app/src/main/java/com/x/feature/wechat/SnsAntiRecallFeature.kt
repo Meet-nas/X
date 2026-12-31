@@ -3,6 +3,7 @@ package com.x.feature.wechat
 import com.x.config.ConfigSource
 import com.x.compat.SnsStorageTargets
 import com.x.config.XConfig
+import com.x.config.XSettings
 import com.x.core.Reflect
 import com.x.core.XLog
 import com.x.data.XDataStore
@@ -66,6 +67,9 @@ class SnsAntiRecallFeature : Feature {
                 current,
                 XConfig.KEY_SNS_ANTI_RECALL,
                 XConfig.DEFAULT_SNS_ANTI_RECALL
+        ) && current.getBoolean(
+                XSettings.KEY_SNS_DYNAMIC_ANTI_RECALL,
+                XSettings.DEFAULT_SNS_DYNAMIC_ANTI_RECALL
         )
     }
 

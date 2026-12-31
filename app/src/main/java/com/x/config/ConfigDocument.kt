@@ -24,17 +24,23 @@ internal object ConfigDocument {
             XSettings.KEY_MESSAGE_TIME_MARGIN_H, XSettings.KEY_MESSAGE_TIME_MARGIN_V,
             XSettings.KEY_THEME, XSettings.KEY_LOG_LEVEL)
     private val wechatBooleans = setOf(
-            XSettings.KEY_SWIPE_QUOTE, XSettings.KEY_SWIPE_REPEAT,
+            XSettings.KEY_SWIPE_QUOTE, XSettings.KEY_SWIPE_REPEAT, XSettings.KEY_CHAT_MOMENTS_FORWARD,
             XSettings.KEY_CHAT_VOICE_FORWARD, XSettings.KEY_CHAT_VOICE_SAVE,
             XSettings.KEY_FAVORITE_VOICE_FORWARD, XSettings.KEY_FAVORITE_VOICE_SAVE,
             XSettings.KEY_FAKE_VOICE_DURATION_APPLY_FORWARD, XSettings.KEY_AUTO_ORIGINAL_SEND,
-            XSettings.KEY_AUTO_ORIGINAL_LIVE, XSettings.KEY_AUTO_ORIGINAL_VIEW, XSettings.KEY_MOMENTS_DETAIL_HIDE_GROUP,
+            XSettings.KEY_AUTO_ORIGINAL_LIVE, XSettings.KEY_AUTO_ORIGINAL_VIEW, XSettings.KEY_AUTO_ORIGINAL_MERGE,
+            XSettings.KEY_MOMENTS_DETAIL_HIDE_GROUP,
             XSettings.KEY_FAKE_LOCATION_APPLET, XSettings.KEY_EXT_LOGIN_SYNC_RECENT,
             XSettings.KEY_EXT_LOGIN_AUTO_DEVICE, XSettings.KEY_MOMENTS_SOURCE_RANDOM,
             XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM, XSettings.KEY_REAL_NAME_GROUP_NICKNAME,
             XSettings.KEY_RED_PACKET_GRAB_SELF, XSettings.KEY_SNS_COMMENT_ANTI_RECALL,
             XSettings.KEY_SEC_MSG_SEND, XSettings.KEY_SEC_MSG_ANTI,
-            XConfig.KEY_EDIT_MESSAGE_TIME)
+            XSettings.KEY_BLOCK_AT_ALL_NOTIFY,
+            XSettings.KEY_BLOCK_AT_MUTE_ME_NOTIFY, XSettings.KEY_BLOCK_AT_ME_NOTIFY,
+            XSettings.KEY_IMAGE_TO_EMOJI, XSettings.KEY_AUDIO_TO_VOICE, XSettings.KEY_EMOJI_SAVE_ACTION,
+            XSettings.KEY_SNS_FORWARD_MOMENT_ACTION, XSettings.KEY_SNS_DYNAMIC_ANTI_RECALL,
+            XSettings.KEY_LONG_PRESS_REPEAT, XSettings.KEY_EDIT_MESSAGE_CONTENT,
+            XConfig.KEY_EDIT_MESSAGE_TIME, XSettings.KEY_QUICK_MARK_READ_MENU)
     private val wechatStrings = setOf(XSettings.KEY_GROUP_ACTIVITY, XSettings.KEY_MOMENTS_SOURCE_LABEL,
             XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL, XSettings.KEY_FAKE_VOICE_DURATION_MS,
             XSettings.KEY_REAL_NAME_MASK_REPLACEMENT,

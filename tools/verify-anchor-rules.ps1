@@ -78,8 +78,25 @@ function Class-Predicate($shape, [string]$column) {
     if (!$parts.Count) { throw 'Unsupported empty class shape.' }
     return $parts
 }
+function AccessFlag-Predicate($flag, [string]$column) {
+    $contains = $false
+    $mask = $flag
+    if ($flag -is [pscustomobject]) {
+        Check-Keys $flag @('mask', 'contains')
+        if ($null -eq $flag.mask -or ($null -ne $flag.contains -and $flag.contains -isnot [bool])) {
+            throw 'Unsupported access flag shape.'
+        }
+        $mask = $flag.mask
+        $contains = [bool]$flag.contains
+    }
+    $number = 0
+    if (($mask -isnot [int] -and $mask -isnot [long] -and $mask -isnot [string]) -or
+            ![int]::TryParse([string]$mask, [ref]$number)) { throw 'Unsupported access flag mask.' }
+    if ($contains) { return "($column & $number) = $number" }
+    return "$column = $number"
+}
 function Method-Predicate($shape, [string]$alias = 'm') {
-    Check-Keys $shape @('descriptor', 'paramCount', 'returnType', 'declaredClass', 'declaredClassShape',
+    Check-Keys $shape @('descriptor', 'paramCount', 'returnType', 'returnTypeShape', 'accessFlags', 'declaredClass', 'declaredClassShape',
             'params', 'invokes', 'name', 'usingStrings')
     $parts = @()
     if ($shape.descriptor) { $parts += "$alias.descriptor = $(Quote-Sql $shape.descriptor)" }
@@ -91,6 +108,8 @@ function Method-Predicate($shape, [string]$alias = 'm') {
     if ($shape.declaredClass) {
         $parts += "$alias.class_descriptor = $(Quote-Sql (Type-Descriptor (Pattern-Value $shape.declaredClass)))"
     }
+    if ($shape.returnTypeShape) { $parts += Class-Predicate $shape.returnTypeShape "$alias.return_descriptor" }
+    if ($null -ne $shape.accessFlags) { $parts += AccessFlag-Predicate $shape.accessFlags "$alias.access_flags" }
     if ($shape.declaredClassShape) { $parts += Class-Predicate $shape.declaredClassShape "$alias.class_descriptor" }
     foreach ($text in $shape.usingStrings) {
         $parts += "$alias.descriptor IN (SELECT method FROM method_strings WHERE $(String-Predicate $text))"
@@ -287,11 +306,27 @@ if ($SelfTest) {
             'mpm1.proto_idx = mp1.proto_idx', "mp1.descriptor = 'Z'", 'method_strings')) {
         if (!$parameterSql.Contains($expected)) { throw "Parameter condition was dropped: $expected" }
     }
+    $returned = '{"methodShape":{"accessFlags":{"mask":8,"contains":true},"returnTypeShape":{"usingStrings":[{"value":"entity","match":"equals"}]},"invokes":[{"returnTypeShape":{"usingStrings":["nested"]}}]}}' | ConvertFrom-Json
+    $returnedSql = (Rule-Predicate $returned) -join ' AND '
+    foreach ($expected in @('(m.access_flags & 8) = 8', "m.return_descriptor IN (SELECT method_class FROM method_strings WHERE value = 'entity')",
+            "mc.return_descriptor IN (SELECT method_class FROM method_strings WHERE value LIKE '%nested%')")) {
+        if (!$returnedSql.Contains($expected)) { throw "Return/flag condition was dropped: $expected" }
+    }
+    foreach ($flag in @('0', '"9"', '{"mask":9,"contains":false}')) {
+        $flagRule = ('{"methodShape":{"accessFlags":' + $flag + '}}') | ConvertFrom-Json
+        $flagSql = (Rule-Predicate $flagRule) -join ' AND '
+        $expected = if ($flag -eq '0') { 'm.access_flags = 0' } else { 'm.access_flags = 9' }
+        if (!$flagSql.Contains($expected)) { throw "Exact flag condition was dropped: $flag" }
+    }
     foreach ($json in @('{"methodShape":{"usingNumbers":[1]}}', '{"classShape":{"interfaces":["a"]}}',
             '{"methodShape":{"returnType":{"value":"a","match":"regex"}}}', '{"unexpected":true}',
             '{"kind":"constructor"}', '{"derive":{"from":"a","use":"unknown"}}',
             '{"methodShape":{"params":{"positional":[{"annotations":["LAnn;"]}]}}}',
-            '{"methodShape":{"params":{"count":[2,1]}}}')) {
+            '{"methodShape":{"params":{"count":[2,1]}}}',
+            '{"methodShape":{"accessFlags":{"contains":true}}}', '{"methodShape":{"accessFlags":1.5}}',
+            '{"methodShape":{"accessFlags":{"mask":8,"contains":"true"}}}',
+            '{"methodShape":{"accessFlags":{"mask":8,"unknown":true}}}',
+            '{"methodShape":{"returnTypeShape":{"interfaces":["a"]}}}')) {
         $rejected = $false
         try { $null = Rule-Predicate ($json | ConvertFrom-Json) } catch { $rejected = $true }
         if (!$rejected) { throw "Unsupported condition accepted: $json" }

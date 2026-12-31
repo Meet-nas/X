@@ -13,8 +13,10 @@ import com.x.diagnostics.XDiagnostics
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
 import com.x.feature.FeatureRegistry
+import com.x.feature.FeatureRuntime
 import com.x.feature.FeatureSpec
 import com.x.ui.ModuleIconDrawable
+import com.x.ui.QuickReadIconDrawable
 import com.x.ui.SettingsOverlay
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Field
@@ -50,19 +52,29 @@ class PlusMenuFeature : Feature {
                     injector.ensure(helper)
                     val position = Reflect.intOf(args.getOrNull(2)) ?: -1
                     val kind = injector.ourKindAt(helper, position)
-                    if (kind == null) {
-                        chain.proceed()
-                    } else {
-                        injector.dismiss(helper)
-                        val view = args.filterIsInstance<View>().firstOrNull()
-                        val activity = UiSupport.activityOf(view)
-                        if (activity == null) {
-                            XLog.w(TAG, "菜单点击缺少 Activity，无法打开页面")
-                            chain.proceed()
-                        } else {
-                            SettingsOverlay.show(activity)
-                            XDiagnostics.hit(diagnostics, id)
+                    when (kind) {
+                        null -> chain.proceed()
+                        PlusMenuInjector.QUICK_READ_ITEM_ID -> {
+                            injector.dismiss(helper)
+                            if (QuickMarkReadPlan.menuEntryVisible(context.config)) {
+                                val runtime = FeatureRuntime.find("quick_mark_read") as? QuickMarkReadFeature
+                                if (runtime != null) runtime.runNow()
+                                else UiSupport.toast(context.appContext, "一键已读尚未就绪")
+                            }
                             null
+                        }
+                        else -> {
+                            injector.dismiss(helper)
+                            val view = args.filterIsInstance<View>().firstOrNull()
+                            val activity = UiSupport.activityOf(view)
+                            if (activity == null) {
+                                XLog.w(TAG, "菜单点击缺少 Activity，无法打开页面")
+                                chain.proceed()
+                            } else {
+                                SettingsOverlay.show(activity)
+                                XDiagnostics.hit(diagnostics, id)
+                                null
+                            }
                         }
                     }
                 },
@@ -87,6 +99,8 @@ internal class PlusMenuInjector(
     companion object {
         const val ITEM_ID = 0x7401
         const val TITLE = "模块设置"
+        const val QUICK_READ_ITEM_ID = 0x7402
+        const val QUICK_READ_TITLE = "全部已读"
         private const val ANCHOR_TITLE = "收付款"
     }
 
@@ -145,8 +159,10 @@ internal class PlusMenuInjector(
         val items = itemsOf(helper) ?: return
         if (items.size() == 0) return
         val desired = LinkedHashMap<Int, String>()
-        if (FeatureSwitch.on(context.config, XConfig.KEY_PLUS_MENU, XConfig.DEFAULT_PLUS_MENU)) {
-            desired[ITEM_ID] = TITLE
+        val quickReadVisible = QuickMarkReadPlan.menuEntryVisible(context.config)
+        val settingsVisible = FeatureSwitch.on(context.config, XConfig.KEY_PLUS_MENU, XConfig.DEFAULT_PLUS_MENU)
+        for (itemId in QuickMarkReadPlan.menuIds(quickReadVisible, settingsVisible)) {
+            desired[itemId] = if (itemId == QUICK_READ_ITEM_ID) QUICK_READ_TITLE else TITLE
         }
         val existing = LinkedHashMap<Int, Any>()
         val others = ArrayList<Any>()
@@ -185,9 +201,6 @@ internal class PlusMenuInjector(
         }
         return ourKind(items.get(position))
     }
-
-    /** 该点击位置是不是模块项。 */
-    fun isOurs(helper: Any?, position: Int): Boolean = ourKindAt(helper, position) != null
 
     /** 关闭加号菜单。 */
     fun dismiss(helper: Any?) {
@@ -297,7 +310,7 @@ internal class PlusMenuInjector(
         for (field in identity.ints) {
             try {
                 val value = field.getInt(item)
-                if (value == ITEM_ID) return value
+                if (value == ITEM_ID || value == QUICK_READ_ITEM_ID) return value
             } catch (_: Throwable) {
             }
         }
@@ -305,6 +318,7 @@ internal class PlusMenuInjector(
             try {
                 val value = field.get(item)
                 if (TITLE == value) return ITEM_ID
+                if (QUICK_READ_TITLE == value) return QUICK_READ_ITEM_ID
             } catch (_: Throwable) {
             }
         }
@@ -442,8 +456,9 @@ internal class PlusMenuInjector(
                                 val args = chain.getArgs().toList()
                                 val position = Reflect.intOf(args.getOrNull(0)) ?: -1
                                 val owner = helperOf(chain.getThisObject())
-                                if (owner != null && isOurs(owner, position)) {
-                                    applyIcon(result)
+                                val kind = owner?.let { ourKindAt(it, position) }
+                                if (kind != null) {
+                                    applyIcon(result, kind)
                                 }
                             }
                         } catch (_: Throwable) {
@@ -496,11 +511,16 @@ internal class PlusMenuInjector(
         return null
     }
 
-    private fun applyIcon(view: View) {
+    private fun applyIcon(view: View, kind: Int) {
         val icon = findImageView(view) ?: return
         icon.visibility = View.VISIBLE
         icon.colorFilter = null
-        icon.setImageDrawable(ModuleIconDrawable(icon.context))
+        val drawable = if (kind == QUICK_READ_ITEM_ID) {
+            QuickReadIconDrawable(icon.context)
+        } else {
+            ModuleIconDrawable(icon.context)
+        }
+        icon.setImageDrawable(drawable)
     }
 
     private fun findImageView(view: View): ImageView? {

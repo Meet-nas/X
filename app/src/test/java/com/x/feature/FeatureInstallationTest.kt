@@ -267,6 +267,30 @@ class FeatureInstallationTest {
         assertTrue("good" in hooks.live)
     }
 
+    @Test fun `聊天局部事务失败不回滚已安装父功能且局部注册被撤销`() {
+        val hooks = Hooks()
+        var registered = false
+        var retainedHooks = emptySet<String>()
+        val parent = feature("parent") { context ->
+            retainedHooks = hooks.live.toSet()
+            context.hooks.hook(target, callback, "parent")
+            val child = context.hooks.forFeature { _, _ -> }
+            context.hooks.onRollback { child.rollback() }
+            try {
+                child.onRollback { registered = false }
+                child.hook(target, callback, "chat.session")
+                registered = true
+                child.hook(target, callback, "bad")
+                child.complete()
+            } catch (_: Throwable) { child.rollback() }
+        }
+        val report = FeatureManager(features = listOf(parent)).install(context(hooks))
+        assertEquals(setOf("parent"), report.installed)
+        assertTrue(report.failed.isEmpty())
+        assertEquals(retainedHooks + "parent", hooks.live)
+        assertFalse(registered)
+    }
+
     @Test fun `可选失败报告部分可用并保留主功能`() {
         val hooks = Hooks()
         val feature = feature("test_partial") { context ->

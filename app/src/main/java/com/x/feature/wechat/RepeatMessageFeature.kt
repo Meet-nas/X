@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.View
 import com.x.config.ConfigSource
 import com.x.config.XConfig
+import com.x.config.XSettings
 import com.x.core.Reflect
 import com.x.core.XLog
 import com.x.diagnostics.FeatureCapability
@@ -42,6 +43,13 @@ class RepeatMessageFeature : Feature {
                         diagId = spec.id,
                         iconKind = MenuIconKind.REPEAT,
                         moveToFront = true,
+                        enabled = {
+                            FeatureSwitch.on(
+                                    config,
+                                    XSettings.KEY_LONG_PRESS_REPEAT,
+                                    XSettings.DEFAULT_LONG_PRESS_REPEAT
+                            )
+                        },
                         accepts = { info -> RepeatLogic.accepts(info) },
                         run = { view, _, info -> RepeatLogic.perform(view, info, config) }
                 )

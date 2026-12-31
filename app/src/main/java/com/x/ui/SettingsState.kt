@@ -207,7 +207,14 @@ internal class SettingsState(
         }
         refreshChat()
         refreshMoments()
+        notifyBehavior(key, value)
         notifyAppearance(key)
+    }
+
+    private fun notifyBehavior(key: String, value: Boolean) {
+        if (key == XSettings.KEY_CHAT_MOMENTS_FORWARD) {
+            FeatureRuntime.onFeatureToggled(WeChatFeatures.FAKE_SNS_FORWARD.id, value)
+        }
     }
 
     /** 把配置改动派发给对应功能。 */
@@ -222,8 +229,10 @@ internal class SettingsState(
         key == XSettings.KEY_SEC_MSG_SEND || key == XSettings.KEY_SEC_MSG_ANTI -> WeChatFeatures.SEC_MSG.id
         key == XConfig.KEY_EDIT_MESSAGE_TIME -> WeChatFeatures.EDIT_MESSAGE.id
         key == XSettings.KEY_SNS_COMMENT_ANTI_RECALL ||
+                key == XSettings.KEY_SNS_DYNAMIC_ANTI_RECALL ||
                 key == XSettings.KEY_SNS_COMMENT_DELETED_MARK -> WeChatFeatures.SNS_ANTI_RECALL.id
-        key.startsWith(MESSAGE_TIME_KEY_PREFIX) -> messageTimeSpec()?.id
+        key == XSettings.KEY_TIME_POSITION || key.startsWith(MESSAGE_TIME_KEY_PREFIX) ->
+            messageTimeSpec()?.id
         key.startsWith(MOMENTS_DETAIL_KEY_PREFIX) -> WeChatFeatures.MOMENTS_BOTTOM_DETAIL.id
         key == XSettings.KEY_MOMENTS_SOURCE_LABEL || key == XSettings.KEY_MOMENTS_SOURCE_RANDOM ->
                 WeChatFeatures.MOMENTS_SOURCE.id
@@ -512,6 +521,7 @@ internal class SettingsState(
                 com.x.ai.AiRuntime.current?.clearSummaryCache()
                 com.x.feature.wechat.ApiMediaRuntime.current?.cancel()
                 AiStore(context).clearCache()
+                com.x.core.MediaCacheAdmin.clear(context.cacheDir)
                 val files = java.io.File(context.filesDir, "x-ai-files")
                 check(!files.exists() || files.deleteRecursively()) { "接口文件清除失败，请重试" }
             }
@@ -633,10 +643,13 @@ internal class SettingsState(
                 spec.id == WeChatFeatures.MESSAGE_TAIL.id -> FeatureKind.MESSAGE_TAIL
                 spec.id == WeChatFeatures.REPEAT_MESSAGE.id -> FeatureKind.REPEAT_MESSAGE
                 spec.id == WeChatFeatures.VOICE_FORWARD.id -> FeatureKind.VOICE_FORWARD
+                spec.id == WeChatFeatures.EMOJI_SAVE.id -> FeatureKind.EMOJI_SAVE
                 spec.id == WeChatFeatures.FAKE_VOICE_DURATION.id -> FeatureKind.FAKE_VOICE_DURATION
                 spec.id == WeChatFeatures.EDIT_MESSAGE.id -> FeatureKind.EDIT_MESSAGE
                 spec.id == WeChatFeatures.AUTO_ORIGINAL_IMAGE.id -> FeatureKind.AUTO_ORIGINAL_IMAGE
                 spec.id == WeChatFeatures.SEC_MSG.id -> FeatureKind.SEC_MSG
+                spec.id == WeChatFeatures.QUICK_MARK_READ.id -> FeatureKind.QUICK_MARK_READ
+                spec.id == WeChatFeatures.BLOCK_AT_NOTIFICATION.id -> FeatureKind.BLOCK_AT_NOTIFICATION
                 spec.id == WeChatFeatures.WECHAT_STEP.id -> FeatureKind.WECHAT_STEP
                 spec.id == WeChatFeatures.FRIEND_CHECK.id -> FeatureKind.FRIEND_CHECK
                 else -> FeatureKind.GENERIC
@@ -802,6 +815,7 @@ internal class SettingsState(
                 if (enabled == (before[spec.configKey] ?: spec.defaultEnabled)) continue
                 notifyToggle(spec.id, enabled)
             }
+            changedKeys.forEach { key -> (after[key] as? Boolean)?.let { notifyBehavior(key, it) } }
             changedKeys.mapNotNull(::appearanceFeature).distinct().forEach(FeatureRuntime::onAppearanceChanged)
             refresh()
             PendingRestartState.updateSettings(after)
@@ -953,8 +967,12 @@ internal class SettingsState(
                     featureStates[spec.id] ?: spec.defaultEnabled
                 } ?: false,
                 groupActivity = rawOrBlank(XSettings.KEY_GROUP_ACTIVITY),
-                swipeQuote = preferences.getBoolean(XSettings.KEY_SWIPE_QUOTE, false),
-                swipeRepeat = preferences.getBoolean(XSettings.KEY_SWIPE_REPEAT, false),
+                swipeQuote = preferences.getBoolean(
+                        XSettings.KEY_SWIPE_QUOTE, XSettings.DEFAULT_SWIPE_QUOTE
+                ),
+                swipeRepeat = preferences.getBoolean(
+                        XSettings.KEY_SWIPE_REPEAT, XSettings.DEFAULT_SWIPE_REPEAT
+                ),
                 chatVoiceForwardEnabled = preferences.getBoolean(
                         XSettings.KEY_CHAT_VOICE_FORWARD, true
                 ),
@@ -1004,6 +1022,9 @@ internal class SettingsState(
                 autoOriginalView = preferences.getBoolean(
                         XSettings.KEY_AUTO_ORIGINAL_VIEW, XSettings.DEFAULT_AUTO_ORIGINAL_VIEW
                 ),
+                autoOriginalMerge = preferences.getBoolean(
+                        XSettings.KEY_AUTO_ORIGINAL_MERGE, XSettings.DEFAULT_AUTO_ORIGINAL_MERGE
+                ),
                 realNameGroupNickname = preferences.getBoolean(
                         XSettings.KEY_REAL_NAME_GROUP_NICKNAME, XSettings.DEFAULT_REAL_NAME_GROUP_NICKNAME
                 ),
@@ -1015,12 +1036,48 @@ internal class SettingsState(
                 ),
                 secMsgAntiEnabled = preferences.getBoolean(
                         XSettings.KEY_SEC_MSG_ANTI, XSettings.DEFAULT_SEC_MSG_ANTI
+                ),
+                longPressRepeat = preferences.getBoolean(
+                        XSettings.KEY_LONG_PRESS_REPEAT, XSettings.DEFAULT_LONG_PRESS_REPEAT
+                ),
+                editMessageContent = preferences.getBoolean(
+                        XSettings.KEY_EDIT_MESSAGE_CONTENT, XSettings.DEFAULT_EDIT_MESSAGE_CONTENT
+                ),
+                blockAtAll = preferences.getBoolean(
+                        XSettings.KEY_BLOCK_AT_ALL_NOTIFY, XSettings.DEFAULT_BLOCK_AT_ALL_NOTIFY
+                ),
+                blockAtMuteMe = preferences.getBoolean(
+                        XSettings.KEY_BLOCK_AT_MUTE_ME_NOTIFY, XSettings.DEFAULT_BLOCK_AT_MUTE_ME_NOTIFY
+                ),
+                blockAtMe = preferences.getBoolean(
+                        XSettings.KEY_BLOCK_AT_ME_NOTIFY, XSettings.DEFAULT_BLOCK_AT_ME_NOTIFY
+                ),
+                imageToEmoji = preferences.getBoolean(
+                        XSettings.KEY_IMAGE_TO_EMOJI, XSettings.DEFAULT_IMAGE_TO_EMOJI
+                ),
+                audioToVoice = preferences.getBoolean(
+                        XSettings.KEY_AUDIO_TO_VOICE, XSettings.DEFAULT_AUDIO_TO_VOICE
+                ),
+                emojiSaveAction = preferences.getBoolean(
+                        XSettings.KEY_EMOJI_SAVE_ACTION, XSettings.DEFAULT_EMOJI_SAVE_ACTION
+                ),
+                quickMarkReadMenu = preferences.getBoolean(
+                        XSettings.KEY_QUICK_MARK_READ_MENU, XSettings.DEFAULT_QUICK_MARK_READ_MENU
                 )
         )
     }
 
     private fun refreshMoments() {
         moments = MomentsUi(
+                chatMomentsForwardEnabled = preferences.getBoolean(
+                        XSettings.KEY_CHAT_MOMENTS_FORWARD, XSettings.DEFAULT_CHAT_MOMENTS_FORWARD
+                ),
+                snsForwardMomentAction = preferences.getBoolean(
+                        XSettings.KEY_SNS_FORWARD_MOMENT_ACTION, XSettings.DEFAULT_SNS_FORWARD_MOMENT_ACTION
+                ),
+                snsDynamicAntiRecall = preferences.getBoolean(
+                        XSettings.KEY_SNS_DYNAMIC_ANTI_RECALL, XSettings.DEFAULT_SNS_DYNAMIC_ANTI_RECALL
+                ),
                 sourceLabel = rawOrBlank(XSettings.KEY_MOMENTS_SOURCE_LABEL),
                 sourceRandom = preferences.getBoolean(XSettings.KEY_MOMENTS_SOURCE_RANDOM, false),
                 messageTailSourceLabel = rawOrBlank(XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL),

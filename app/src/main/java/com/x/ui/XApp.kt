@@ -744,7 +744,7 @@ private fun FeatureDetailContent(
         FeatureKind.API -> ApiConfigScreen(scrollBehavior, topInset, contentBottomPadding, onOpenApiService)
         FeatureKind.AI -> AiFeatureScreen(
                 feature, scrollBehavior, topInset, contentBottomPadding,
-                { onToggleFeature(feature.id, it) }, onBack
+                { onToggleFeature(feature.id, it) }
         )
         FeatureKind.ANTI_REVOKE -> AntiRevokeDetailScreen(
                 chat = chat,
@@ -787,6 +787,8 @@ private fun FeatureDetailContent(
         )
 
         FeatureKind.FAKE_SNS -> SnsFakeDetailScreen(
+                moments = moments,
+                onUpdateFlag = onUpdateFlag,
                 feature = feature,
                 onToggleFeature = onToggleFeature,
                 scrollBehavior = scrollBehavior,
@@ -887,6 +889,16 @@ private fun FeatureDetailContent(
                 contentBottomPadding = contentBottomPadding
         )
 
+        FeatureKind.EMOJI_SAVE -> EmojiSaveDetailScreen(
+                chat = chat,
+                feature = feature,
+                onToggleFeature = onToggleFeature,
+                onUpdateFlag = onUpdateFlag,
+                scrollBehavior = scrollBehavior,
+                topInset = topInset,
+                contentBottomPadding = contentBottomPadding
+        )
+
         FeatureKind.EDIT_MESSAGE -> EditMessageDetailScreen(
                 chat = chat,
                 feature = feature,
@@ -916,8 +928,27 @@ private fun FeatureDetailContent(
                 onUpdateFlag = onUpdateFlag,
                 scrollBehavior = scrollBehavior,
                 topInset = topInset,
-                contentBottomPadding = contentBottomPadding,
-                onBack = onBack
+                contentBottomPadding = contentBottomPadding
+        )
+
+        FeatureKind.QUICK_MARK_READ -> QuickMarkReadDetailScreen(
+                feature = feature,
+                chat = chat,
+                onToggleFeature = onToggleFeature,
+                onUpdateFlag = onUpdateFlag,
+                scrollBehavior = scrollBehavior,
+                topInset = topInset,
+                contentBottomPadding = contentBottomPadding
+        )
+
+        FeatureKind.BLOCK_AT_NOTIFICATION -> BlockAtNotificationDetailScreen(
+                chat = chat,
+                feature = feature,
+                onToggleFeature = onToggleFeature,
+                onUpdateFlag = onUpdateFlag,
+                scrollBehavior = scrollBehavior,
+                topInset = topInset,
+                contentBottomPadding = contentBottomPadding
         )
 
         FeatureKind.SEC_MSG -> SecMsgDetailScreen(
@@ -1040,7 +1071,7 @@ private fun GenericFeatureDetailScreen(
             XSwitchRow(
                     title = feature.title,
                     icon = feature.listIcon(),
-                    summary = if (feature.locked) "必开功能，不能关闭" else feature.listSummary(),
+                    summary = feature.summary,
                     checked = feature.enabled,
                     enabled = feature.switchEnabled && !feature.locked,
                     onCheckedChange = onToggle

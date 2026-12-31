@@ -44,15 +44,15 @@ internal fun MomentsBottomDetailScreen(
         onBack: () -> Unit
 ) {
     val available = feature.switchEnabled
-    var enabled by rememberSaveable { mutableStateOf(moments.bottomDetailEnabled) }
+    var enabled by rememberSaveable { mutableStateOf(feature.enabled) }
     var hideGroupIcon by rememberSaveable { mutableStateOf(moments.hideGroupIcon) }
     var textFormat by rememberSaveable { mutableStateOf(moments.textFormat) }
     var timeFormat by rememberSaveable { mutableStateOf(moments.timeFormat) }
     var deletedMark by rememberSaveable { mutableStateOf(moments.deletedMark) }
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, save = {
-        if (enabled != moments.bottomDetailEnabled) {
-            onToggleFeature(WeChatFeatures.MOMENTS_BOTTOM_DETAIL.id, enabled)
+        if (enabled != feature.enabled) {
+            onToggleFeature(feature.id, enabled)
         }
         if (hideGroupIcon != moments.hideGroupIcon) {
             onUpdateFlag(XSettings.KEY_MOMENTS_DETAIL_HIDE_GROUP, hideGroupIcon)
@@ -64,18 +64,14 @@ internal fun MomentsBottomDetailScreen(
             onUpdateText(XSettings.KEY_MOMENTS_DETAIL_TIME_FORMAT, timeFormat)
         }
         if (deletedMark != moments.deletedMark) {
-            onUpdateText(
-                    XSettings.KEY_MOMENTS_DETAIL_DELETED_MARK,
-                    deletedMark
-            )
+            onUpdateText(XSettings.KEY_MOMENTS_DETAIL_DELETED_MARK, deletedMark)
         }
-
     }) {
         unavailableNotice(feature, "未找到朋友圈时间显示位置。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "把「几分钟前」换成具体时间",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = enabled,
                     enabled = available,
@@ -137,13 +133,17 @@ internal fun SnsAntiRecallDetailScreen(
         onBack: () -> Unit
 ) {
     val available = feature.switchEnabled
-    var enabled by rememberSaveable { mutableStateOf(moments.antiRecallEnabled) }
+    var enabled by rememberSaveable { mutableStateOf(feature.enabled) }
+    var dynamicAntiRecall by rememberSaveable { mutableStateOf(moments.snsDynamicAntiRecall) }
     var commentAntiRecall by rememberSaveable { mutableStateOf(moments.commentAntiRecallEnabled) }
     var deletedMark by rememberSaveable { mutableStateOf(moments.commentDeletedMark) }
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, save = {
-        if (enabled != moments.antiRecallEnabled) {
-            onToggleFeature(WeChatFeatures.SNS_ANTI_RECALL.id, enabled)
+        if (enabled != feature.enabled) {
+            onToggleFeature(feature.id, enabled)
+        }
+        if (dynamicAntiRecall != moments.snsDynamicAntiRecall) {
+            onUpdateFlag(XSettings.KEY_SNS_DYNAMIC_ANTI_RECALL, dynamicAntiRecall)
         }
         if (commentAntiRecall != moments.commentAntiRecallEnabled) {
             onUpdateFlag(XSettings.KEY_SNS_COMMENT_ANTI_RECALL, commentAntiRecall)
@@ -156,14 +156,22 @@ internal fun SnsAntiRecallDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "在本机保留被删动态",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = enabled,
                     enabled = available,
                     onCheckedChange = { enabled = it }
             )
         }
-        group(title = "评论防删除") {
+        group(title = "防删除范围") {
+            XSwitchRow(
+                    title = "动态防删除",
+                    summary = "删除动态时保留可见",
+                    icon = XIcons.Moments,
+                    checked = dynamicAntiRecall,
+                    enabled = available && enabled,
+                    onCheckedChange = { dynamicAntiRecall = it }
+            )
             XSwitchRow(
                     title = "评论防删除",
                     summary = "保留曾见评论并标记已删除",
@@ -172,6 +180,8 @@ internal fun SnsAntiRecallDetailScreen(
                     enabled = available && enabled,
                     onCheckedChange = { commentAntiRecall = it }
             )
+        }
+        group(title = "删除标记") {
             XTextFieldRow(
                     title = "删除标记",
                     summary = "显示为 (自定义内容)",
@@ -189,6 +199,8 @@ internal fun SnsAntiRecallDetailScreen(
 
 @Composable
 internal fun SnsFakeDetailScreen(
+        moments: MomentsUi,
+        onUpdateFlag: (String, Boolean) -> Unit,
         feature: FeatureUi,
         onToggleFeature: (String, Boolean) -> Unit,
         scrollBehavior: ScrollBehavior,
@@ -196,7 +208,6 @@ internal fun SnsFakeDetailScreen(
         contentBottomPadding: Dp
 ) {
     val forwardPage = feature.id == WeChatFeatures.FAKE_SNS_FORWARD.id
-    val likePage = feature.id == WeChatFeatures.FAKE_SNS_LIKE.id
     val available = feature.switchEnabled
 
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
@@ -204,16 +215,32 @@ internal fun SnsFakeDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = when {
-                        forwardPage -> "长按选择转发内容与去向"
-                        likePage -> "随机或选择好友添加本地赞"
-                        else -> "随机或选择好友添加本地评论"
-                    },
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = feature.enabled,
                     enabled = available,
                     onCheckedChange = { onToggleFeature(feature.id, it) }
             )
+        }
+        if (forwardPage) {
+            group(title = "转发入口") {
+                XSwitchRow(
+                        title = "转发已有动态",
+                        summary = "长按朋友圈内容转发",
+                        icon = XIcons.Forward,
+                        checked = moments.snsForwardMomentAction,
+                        enabled = available && feature.enabled,
+                        onCheckedChange = { onUpdateFlag(XSettings.KEY_SNS_FORWARD_MOMENT_ACTION, it) }
+                )
+                XSwitchRow(
+                        title = "聊天转朋友圈",
+                        summary = "长按或多选消息转到朋友圈",
+                        icon = XIcons.Moments,
+                        checked = moments.chatMomentsForwardEnabled,
+                        enabled = available && feature.enabled,
+                        onCheckedChange = { onUpdateFlag(XSettings.KEY_CHAT_MOMENTS_FORWARD, it) }
+                )
+            }
         }
         featureFooter(feature)
     }
@@ -226,11 +253,10 @@ internal fun MomentsSourceDetailScreen(
         scrollBehavior: ScrollBehavior, topInset: Dp, contentBottomPadding: Dp, onBack: () -> Unit
 ) {
     SourceLabelDetailScreen(
-            moments, feature, onToggle, onUpdate, onUpdateFlag, scrollBehavior, topInset,
+            feature, onToggle, onUpdate, onUpdateFlag, scrollBehavior, topInset,
             contentBottomPadding, onBack,
             sourceLabel = moments.sourceLabel, sourceRandom = moments.sourceRandom,
             labelKey = XSettings.KEY_MOMENTS_SOURCE_LABEL, randomKey = XSettings.KEY_MOMENTS_SOURCE_RANDOM,
-            switchSummary = "发布朋友圈时使用所选应用来源",
             unavailableReason = "未找到朋友圈来源设置入口。"
     )
 }
@@ -242,23 +268,22 @@ internal fun MessageTailDetailScreen(
         scrollBehavior: ScrollBehavior, topInset: Dp, contentBottomPadding: Dp, onBack: () -> Unit
 ) {
     SourceLabelDetailScreen(
-            moments, feature, onToggle, onUpdate, onUpdateFlag, scrollBehavior, topInset,
+            feature, onToggle, onUpdate, onUpdateFlag, scrollBehavior, topInset,
             contentBottomPadding, onBack,
             sourceLabel = moments.messageTailSourceLabel, sourceRandom = moments.messageTailSourceRandom,
             labelKey = XSettings.KEY_MESSAGE_TAIL_SOURCE_LABEL,
             randomKey = XSettings.KEY_MESSAGE_TAIL_SOURCE_RANDOM,
-            switchSummary = "发送文字消息时附带来源，对方可见",
             unavailableReason = "未找到聊天消息位置。"
     )
 }
 
 @Composable
 private fun SourceLabelDetailScreen(
-        moments: MomentsUi, feature: FeatureUi, onToggle: (String, Boolean) -> Unit,
+        feature: FeatureUi, onToggle: (String, Boolean) -> Unit,
         onUpdate: (String, String) -> Unit, onUpdateFlag: (String, Boolean) -> Unit,
         scrollBehavior: ScrollBehavior, topInset: Dp, contentBottomPadding: Dp, onBack: () -> Unit,
         sourceLabel: String, sourceRandom: Boolean, labelKey: String, randomKey: String,
-        switchSummary: String, unavailableReason: String
+        unavailableReason: String
 ) {
     val initial = SourceLabel.parse(sourceLabel)
     var enabled by rememberSaveable { mutableStateOf(feature.enabled) }
@@ -280,10 +305,12 @@ private fun SourceLabelDetailScreen(
             }) {
         unavailableNotice(feature, unavailableReason)
         group(title = "开关") {
-            XSwitchRow(feature.title, switchSummary, feature.listIcon(), enabled, feature.switchEnabled) { enabled = it }
+            XSwitchRow(feature.title, feature.summary, feature.listIcon(), enabled, feature.switchEnabled) {
+                enabled = it
+            }
         }
         group(title = "应用来源") {
-            XSwitchRow(title = "随机尾巴", summary = "每次从应用预设中随机使用一个来源",
+            XSwitchRow(title = "随机尾巴", summary = "每次随机使用一个来源",
                     icon = XIcons.Dice, checked = random, enabled = feature.switchEnabled && enabled,
                     onCheckedChange = { random = it })
             XArrowRow(title = "应用预设",

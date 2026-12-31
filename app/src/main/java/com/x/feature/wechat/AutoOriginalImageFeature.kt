@@ -26,7 +26,7 @@ import java.util.WeakHashMap
 
 private const val TAG = "X/AutoOriginal"
 
-/** 自动原图：发图自动勾选原图，查看大图自动点「查看原图」。 */
+/** 图片助手：发图自动勾选原图、实况与合并发送，查看大图自动点「查看原图」。 */
 class AutoOriginalImageFeature : Feature {
 
     /** 功能元数据。 */
@@ -43,7 +43,15 @@ class AutoOriginalImageFeature : Feature {
     /** 已经挂过的翻页回调。 */
     private val hookedPages = Collections.newSetFromMap(WeakHashMap<Method, Boolean>())
 
-    /** 安装发送页、选图入口与原图查看钩子。 */
+    /** 新版选图器合并栏最近一次宿主下发的勾选态与门槛状态，键为合并栏 View 弱引用。 */
+    private val mergeBars = WeakHashMap<View, MergeBarState>()
+
+    private class MergeBarState(
+            var checked: Boolean,
+            var policy: MergeAutoCheckPolicy.State = MergeAutoCheckPolicy.State()
+    )
+
+    /** 安装发送页、选图入口、合并勾选与原图查看钩子。 */
     override fun install(context: FeatureContext) {
         val sendPages = listOfNotNull(
                 context.target("gallery_send_page"),
@@ -53,15 +61,15 @@ class AutoOriginalImageFeature : Feature {
         val galleryEntry = context.target("chat_gallery_send")
         if (galleryEntry != null) hookGalleryEntry(context, galleryEntry)
         hookGallery(context)
+        hookMediaGroupBar(context)
         val galleryResume = context.target("chat_gallery_resume") != null
         if (sendPages.isEmpty() && galleryEntry == null && !galleryResume) {
-            FeatureCapability.runtimeFailure(spec.id, "自动原图锚点未命中", required = true)
+            FeatureCapability.runtimeFailure(spec.id, "图片助手锚点未命中", required = true)
         } else {
-            FeatureCapability.clearRuntime(spec.id, "自动原图")
+            FeatureCapability.clearRuntime(spec.id, "图片助手")
         }
-        XLog.d(TAG, "自动原图已接管：发送页=${sendPages.size}，" +
-                "选图入口=${galleryEntry != null}，" +
-                "大图页=$galleryResume")
+        XLog.d(TAG, "图片助手已接管：发送页=${sendPages.size}，" +
+                "选图入口=${galleryEntry != null}，大图页=$galleryResume")
     }
 
     /** 发送页：按会话来源给 Intent 带上「原图」标记。 */
@@ -116,6 +124,90 @@ class AutoOriginalImageFeature : Feature {
                 },
                 "x.auto_original.gallery"
         )
+    }
+
+    /** 新版选图器：先记录合并栏下发的勾选态，再在合并栏显隐更新后按可见参数自动勾选。 */
+    private fun hookMediaGroupBar(context: FeatureContext) {
+        val checkedMethod = context.target("gallery_media_group_bar_checked")
+        val visibilityMethod = context.target("gallery_media_group_chrome_visibility")
+        if (checkedMethod == null || visibilityMethod == null) return
+        val config = context.config
+        val diagnostics = context.diagnostics
+        val id = spec.id
+        context.hooks.hook(
+                checkedMethod,
+                XposedInterface.Hooker { chain ->
+                    val result = chain.proceed()
+                    val bar = chain.thisObject as? View
+                    val checked = chain.args.getOrNull(0) as? Boolean
+                    if (bar != null && checked != null) {
+                        synchronized(mergeBars) {
+                            val holder = mergeBars[bar] ?: MergeBarState(checked).also {
+                                mergeBars[bar] = it
+                            }
+                            holder.checked = checked
+                        }
+                    }
+                    result
+                },
+                "x.image_assistant.group_bar_checked"
+        )
+        context.hooks.hook(
+                visibilityMethod,
+                XposedInterface.Hooker { chain ->
+                    val result = chain.proceed()
+                    val viewClass = chain.args.getOrNull(0) as? Class<*>
+                    val visible = chain.args.getOrNull(1) as? Boolean
+                    if (viewClass != null && visible != null) {
+                        autoCheckMediaGroupBar(viewClass, visible, config, diagnostics, id)
+                    }
+                    result
+                },
+                "x.image_assistant.group_bar_visibility"
+        )
+    }
+
+    /** 合并栏显隐参数不含异步动画延迟，勾选态取宿主最近一次下发值；触发后由宿主状态机回灌勾选。 */
+    private fun autoCheckMediaGroupBar(
+            viewClass: Class<*>,
+            visible: Boolean,
+            config: ConfigSource,
+            diagnostics: SharedPreferences?,
+            id: String
+    ) {
+        val bar: View
+        val shouldClick: Boolean
+        synchronized(mergeBars) {
+            val found = mergeBars.entries.firstOrNull { it.key.javaClass == viewClass } ?: return
+            bar = found.key
+            val holder = found.value
+            val switchOn = enabled(config, XSettings.KEY_AUTO_ORIGINAL_MERGE,
+                    XSettings.DEFAULT_AUTO_ORIGINAL_MERGE)
+            val next = MergeAutoCheckPolicy.update(holder.policy, visible, switchOn, holder.checked)
+            holder.policy = next.first
+            shouldClick = next.second
+        }
+        if (!shouldClick) return
+        if (invokeMediaGroupClick(bar)) {
+            XDiagnostics.hit(diagnostics, id)
+            XLog.i(TAG, "合并发送已自动勾上")
+        } else {
+            XLog.w(TAG, "合并发送回调未执行")
+        }
+    }
+
+    /** 调合并栏未混淆的点击回调 getter 再执行其无参 invoke，走宿主原生状态机翻转勾选。 */
+    private fun invokeMediaGroupClick(bar: View): Boolean {
+        return try {
+            val getter = Reflect.methodOrNull(bar.javaClass, "getOnMediaGroupClicked") ?: return false
+            val callback = getter.invoke(bar) ?: return false
+            val invoke = Reflect.methodOrNull(callback.javaClass, "invoke") ?: return false
+            invoke.invoke(callback)
+            true
+        } catch (t: Throwable) {
+            XLog.w(TAG, "合并发送回调异常：${t.javaClass.simpleName}")
+            false
+        }
     }
 
     /** 写入发送原图标记。 */

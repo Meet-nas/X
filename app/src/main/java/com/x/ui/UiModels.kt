@@ -9,8 +9,8 @@ import java.util.Locale
 internal data class ChatUi(
         val antiRevokeEnabled: Boolean = false,
         val groupActivity: String = "",
-        val swipeQuote: Boolean = false,
-        val swipeRepeat: Boolean = false,
+        val swipeQuote: Boolean = XSettings.DEFAULT_SWIPE_QUOTE,
+        val swipeRepeat: Boolean = XSettings.DEFAULT_SWIPE_REPEAT,
         val chatVoiceForwardEnabled: Boolean = true,
         val chatVoiceSaveEnabled: Boolean = true,
         val favoriteVoiceForwardEnabled: Boolean = true,
@@ -34,10 +34,20 @@ internal data class ChatUi(
         val autoOriginalSend: Boolean = true,
         val autoOriginalLive: Boolean = true,
         val autoOriginalView: Boolean = true,
+        val autoOriginalMerge: Boolean = true,
         val realNameGroupNickname: Boolean = XSettings.DEFAULT_REAL_NAME_GROUP_NICKNAME,
         val realNameMaskReplacement: String = "",
         val secMsgSendEnabled: Boolean = XSettings.DEFAULT_SEC_MSG_SEND,
-        val secMsgAntiEnabled: Boolean = XSettings.DEFAULT_SEC_MSG_ANTI
+        val secMsgAntiEnabled: Boolean = XSettings.DEFAULT_SEC_MSG_ANTI,
+        val blockAtAll: Boolean = XSettings.DEFAULT_BLOCK_AT_ALL_NOTIFY,
+        val blockAtMuteMe: Boolean = XSettings.DEFAULT_BLOCK_AT_MUTE_ME_NOTIFY,
+        val blockAtMe: Boolean = XSettings.DEFAULT_BLOCK_AT_ME_NOTIFY,
+        val imageToEmoji: Boolean = XSettings.DEFAULT_IMAGE_TO_EMOJI,
+        val audioToVoice: Boolean = XSettings.DEFAULT_AUDIO_TO_VOICE,
+        val emojiSaveAction: Boolean = XSettings.DEFAULT_EMOJI_SAVE_ACTION,
+        val longPressRepeat: Boolean = XSettings.DEFAULT_LONG_PRESS_REPEAT,
+        val editMessageContent: Boolean = XSettings.DEFAULT_EDIT_MESSAGE_CONTENT,
+        val quickMarkReadMenu: Boolean = XSettings.DEFAULT_QUICK_MARK_READ_MENU
 )
 
 internal enum class FeatureGroup(val title: String) {
@@ -45,7 +55,7 @@ internal enum class FeatureGroup(val title: String) {
     MOMENTS("朋友圈"),
     ADS("广告"),
     PAYMENT("钱包"),
-    OTHER("其他"),
+    OTHER("工具"),
     AI("智能")
 }
 
@@ -69,10 +79,13 @@ internal enum class FeatureKind {
     GROUP_ACTIVITY,
     REPEAT_MESSAGE,
     VOICE_FORWARD,
+    EMOJI_SAVE,
     FAKE_VOICE_DURATION,
     EDIT_MESSAGE,
     AUTO_ORIGINAL_IMAGE,
     SEC_MSG,
+    QUICK_MARK_READ,
+    BLOCK_AT_NOTIFICATION,
     FRIEND_CHECK,
     WECHAT_STEP,
     DIAGNOSTICS,
@@ -107,7 +120,10 @@ internal data class ToolsUi(
         val stepQuietEnd: String = ""
 )
 
-internal data class MomentsUi(
+    internal data class MomentsUi(
+        val chatMomentsForwardEnabled: Boolean = XSettings.DEFAULT_CHAT_MOMENTS_FORWARD,
+        val snsForwardMomentAction: Boolean = XSettings.DEFAULT_SNS_FORWARD_MOMENT_ACTION,
+        val snsDynamicAntiRecall: Boolean = XSettings.DEFAULT_SNS_DYNAMIC_ANTI_RECALL,
         val sourceLabel: String = "",
         val sourceRandom: Boolean = false,
         val messageTailSourceLabel: String = "",
@@ -129,19 +145,17 @@ internal fun FeatureUi.listSummary(): String {
 }
 
 internal fun FeatureUi.sectionTitle(): String = when (id) {
-    "emoji_save", "voice_forward", "fake_voice_duration", "call_media_limit", "auto_original_image" -> "语音与图片"
-    "profile_id", "real_name_tail", "group_member_inviter", "group_member_history", "group_activity", "friend_check" -> "好友与群聊"
+    "anti_revoke", "message_tail", "repeat_message", "edit_message", "remove_forward_limit",
+    "block_typing_report", "sec_msg" -> "消息互动"
+    "emoji_save", "voice_forward", "video_to_voice", "fake_voice_duration",
+    "call_media_limit", "auto_original_image" -> "语音与图片"
+    "message_time", "quick_mark_read", "block_at_notification" -> "状态与提醒"
+    "profile_id", "real_name_tail", "group_member_inviter", "group_member_history",
+    "group_activity", "friend_check" -> "好友与群聊"
     "tablet_mode", "ext_device_login", "disable_hot_update" -> "设备与登录"
+    "fake_location", "game_emoji", "fake_scan_camera", "wechat_step" -> "常用工具"
     "plus_menu", "settings_entry", "qq_settings_entry" -> "模块入口"
-    "mini_program_splash_ads", "mini_program_video_ads", "mini_program_embedded_ads" -> "小程序"
-    "article_ads", "official_feed_ads" -> "公众号"
-    "remove_moments_ads" -> "朋友圈"
-    "scheduled_send" -> "定时发送"
-    else -> when (group) {
-        FeatureGroup.CHAT -> "聊天消息"
-        FeatureGroup.OTHER -> "实用工具"
-        else -> group.title
-    }
+    else -> group.title
 }
 
 internal class FeatureSearch(features: List<FeatureUi>) {
@@ -155,7 +169,9 @@ internal class FeatureSearch(features: List<FeatureUi>) {
 
     fun find(query: String): List<FeatureUi> {
         val terms = query.searchText().split(' ').filter { it.isNotEmpty() }
-        return entries.mapNotNull { (feature, text) -> feature.takeIf { terms.all(text::contains) } }
+        return entries.mapNotNull { (feature, text) ->
+            feature.takeIf { terms.all(text::contains) }
+        }
     }
 }
 

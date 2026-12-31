@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.x.config.XConfig
+import com.x.config.XSettings
 import com.x.core.XLog
 import com.x.data.EditBackup
 import com.x.data.EditMessageIdentity
@@ -64,6 +65,13 @@ class EditMessageFeature : Feature {
                 id = MENU_ITEM_ID, title = MENU_TITLE, key = XConfig.KEY_EDIT_MESSAGE,
                 diagId = FEATURE_ID, iconNames = MenuIcons.names(MenuIcons.ICON_EDIT),
                 iconKind = MenuIconKind.EDIT, moveAfter = "复读", fallbackToFront = true,
+                enabled = {
+                    FeatureSwitch.on(
+                            context.config,
+                            XSettings.KEY_EDIT_MESSAGE_CONTENT,
+                            XSettings.DEFAULT_EDIT_MESSAGE_CONTENT
+                    )
+                },
                  prepare = { view, message, info ->
                     val identity = if (message != null && kindOf(info) != 0) api.editIdentity(message) { id, cached, stored ->
                         val backup = runCatching { recovery.read(id.key) }.getOrNull()

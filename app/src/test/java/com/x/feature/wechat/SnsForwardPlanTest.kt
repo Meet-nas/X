@@ -243,7 +243,7 @@ class SnsForwardPlanTest {
         assertTrue(open.contains("openCard(activity, access, snapshot, destination, scope)"))
         assertTrue(open.indexOf("SnsFakeOverlay.showForward") < open.indexOf("openCard(activity, access, snapshot, destination, scope)"))
         assertTrue(runtime.contains("destination == SnsFakeOverlay.ForwardTarget.MOMENTS"))
-        assertTrue(runtime.contains("access.startLinkCardEditor(activity, snapshot)"))
+        assertTrue(runtime.contains("access.startLinkCardEditor(activity, link.snapshot)"))
         assertTrue(runtime.contains("access.startMusicCardEditor(activity, snapshot)"))
         assertTrue(runtime.contains("access.startFinderCardEditor(activity, snapshot)"))
         assertTrue(runtime.contains("access.cardForwardExtras(snapshot)"))
@@ -255,6 +255,82 @@ class SnsForwardPlanTest {
         assertTrue(dialog.contains("if (scopes.isNotEmpty())"))
         assertTrue(dialog.contains("ForwardTarget.MOMENTS"))
         assertTrue(dialog.indexOf("if (scopes.isNotEmpty())") < dialog.indexOf("转发去向"))
+    }
+
+    @Test fun `链接卡片按范围和去向分派且只调整原caption不丢卡片元数据`() {
+        val native = Any()
+        val original = SnsSnapshot("sns-link", "原caption\n卡片标题\nhttps://example.com/article",
+                SnsSnapshot.LINK_CARD, emptyList(), link = "https://example.com/article",
+                coverUrl = "https://example.com/cover.jpg", title = "卡片标题",
+                contentUrl = "https://example.com/article", nativeContentObj = native,
+                caption = "原caption", desc = "卡片描述", appId = "wx-source", appName = "原来源")
+        val cases = listOf(
+                Triple(SnsFakeOverlay.ForwardScope.TEXT, SnsFakeOverlay.ForwardTarget.MOMENTS, SnsForwardPlan.LinkAction.TEXT_EDITOR),
+                Triple(SnsFakeOverlay.ForwardScope.MEDIA, SnsFakeOverlay.ForwardTarget.MOMENTS, SnsForwardPlan.LinkAction.CARD_EDITOR),
+                Triple(SnsFakeOverlay.ForwardScope.BOTH, SnsFakeOverlay.ForwardTarget.MOMENTS, SnsForwardPlan.LinkAction.CARD_EDITOR),
+                Triple(SnsFakeOverlay.ForwardScope.TEXT, SnsFakeOverlay.ForwardTarget.CHAT, SnsForwardPlan.LinkAction.SEND_TEXT),
+                Triple(SnsFakeOverlay.ForwardScope.MEDIA, SnsFakeOverlay.ForwardTarget.CHAT, SnsForwardPlan.LinkAction.SEND_CARD),
+                Triple(SnsFakeOverlay.ForwardScope.BOTH, SnsFakeOverlay.ForwardTarget.CHAT, SnsForwardPlan.LinkAction.SEND_CARD)
+        )
+        assertEquals(SnsFakeOverlay.ForwardScope.entries.size * SnsFakeOverlay.ForwardTarget.entries.size, cases.size)
+        for ((scope, destination, action) in cases) {
+            val plan = SnsForwardPlan.linkCard(original, scope, destination)
+            val expectedCaption = if (scope == SnsFakeOverlay.ForwardScope.MEDIA) "" else "原caption"
+            assertEquals("$scope/$destination", action, plan.action)
+            assertEquals(expectedCaption, plan.snapshot.caption)
+            assertEquals(original.copy(caption = expectedCaption), plan.snapshot)
+            assertSame(native, plan.snapshot.nativeContentObj)
+        }
+        assertEquals("原caption", original.caption)
+    }
+
+    @Test fun `链接没有原caption时文字范围不借标题描述链接补正文`() {
+        val source = SnsSnapshot("sns-link", "标题\nhttps://example.com/article", SnsSnapshot.LINK_CARD,
+                emptyList(), link = "https://example.com/article", title = "标题", desc = "描述",
+                nativeContentObj = Any())
+        for (destination in SnsFakeOverlay.ForwardTarget.entries) {
+            for (scope in SnsFakeOverlay.ForwardScope.entries) {
+                val plan = SnsForwardPlan.linkCard(source, scope, destination)
+                assertEquals("", plan.snapshot.caption)
+                assertEquals(source, plan.snapshot)
+            }
+        }
+    }
+
+    @Test fun `不支持卡片和未知类型在所有范围去向均不能冒充链接`() {
+        for (type in listOf(SnsSnapshot.TEXT, 0, 7, 14, 18, 19, 99,
+                SnsSnapshot.IMAGE, SnsSnapshot.VIDEO, SnsSnapshot.FINDER_VIDEO, 4)) {
+            val snapshot = SnsSnapshot("unsupported", "正文", type, emptyList(),
+                    link = "https://example.com/article", title = "标题", nativeContentObj = Any())
+            for (destination in SnsFakeOverlay.ForwardTarget.entries) {
+                for (scope in SnsFakeOverlay.ForwardScope.entries) {
+                    assertTrue("type=$type/$scope/$destination", runCatching {
+                        SnsForwardPlan.linkCard(snapshot, scope, destination)
+                    }.isFailure)
+                }
+            }
+        }
+        val missingNative = SnsSnapshot("missing", "正文", SnsSnapshot.LINK_CARD, emptyList(),
+                link = "https://example.com/article")
+        assertTrue(runCatching { SnsForwardPlan.linkCard(missingNative, SnsFakeOverlay.ForwardScope.BOTH,
+                SnsFakeOverlay.ForwardTarget.MOMENTS) }.isFailure)
+    }
+
+    @Test fun `type2可进入原生文字转发而未知有文案的类型不能进入`() {
+        val text = SnsSnapshot("sns-text", "纯文字", SnsSnapshot.TEXT, emptyList(), caption = "纯文字")
+        assertTrue(text.isText)
+        assertFalse(text.isCard)
+        assertFalse(text.unsupported)
+        assertTrue(forwardUsesNativeChat(SnsFakeOverlay.ForwardTarget.CHAT, text))
+        assertFalse(forwardUsesNativeChat(SnsFakeOverlay.ForwardTarget.MOMENTS, text))
+        assertEquals(SnsForwardPlan.Kind.TEXT, SnsForwardPlan.create(text.text, PreparedForward(text.text)).single().kind)
+        for (type in listOf(0, 7, 14, 18, 19, 99)) {
+            val snapshot = SnsSnapshot("unknown", "不应自动降为正文", type, emptyList(), nativeContentObj = Any())
+            assertTrue(snapshot.unsupported)
+            for (destination in SnsFakeOverlay.ForwardTarget.entries) {
+                assertFalse("type=$type/$destination", forwardUsesNativeChat(destination, snapshot))
+            }
+        }
     }
 
     @Test fun `卡片动态不能进入原生聊天转发`() {

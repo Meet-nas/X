@@ -35,7 +35,7 @@ private fun FeatureContext.degrade(reason: String) {
  * 收藏语音转发保存。
  *
  * <p>它不是独立功能项，由 [VoiceForwardFeature] 在安装时一并装配：
- * 开关沿用「语音转发保存」的总开关，行为再受收藏语音转发 / 保存两个子开关控制。</p>
+ * 开关沿用「语音助手」的总开关，行为再受收藏语音转发 / 保存两个子开关控制。</p>
  */
 class FavoriteVoiceFeature {
 
@@ -481,7 +481,7 @@ class FavoriteVoiceFeature {
         return android.R.drawable.ic_menu_save
     }
 
-    /** 与聊天语音共用的「语音转发保存」开关是否开启。 */
+    /** 与聊天语音共用的「语音助手」开关是否开启。 */
     private fun enabled(context: FeatureContext): Boolean =
             FeatureSwitch.on(
                     context.config,

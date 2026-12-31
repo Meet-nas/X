@@ -100,7 +100,7 @@ class UiPreviewActivity : ComponentActivity() {
                                 onOpenSettings = { screen = "config" }, onToggle = { _, _ -> }, onOpenApi = { screen = "api" })
                         "reply", "summary" -> {
                             val id = when (screen) { "reply" -> "ai_auto_reply"; else -> "ai_chat_summary" }
-                            AiFeatureScreen(features.first { it.id == id }, scroll, padding.calculateTopPadding(), padding.calculateBottomPadding(), {}, { screen = "ai" })
+                            AiFeatureScreen(features.first { it.id == id }, scroll, padding.calculateTopPadding(), padding.calculateBottomPadding(), {})
                         }
                         else -> FeaturesScreen(features, scroll, padding.calculateTopPadding(), padding.calculateBottomPadding(),
                                 searching = false, query = "", onQueryChange = {}, category = "", onCategoryChange = {}, onLeaveSearch = {},
@@ -120,7 +120,7 @@ class UiPreviewActivity : ComponentActivity() {
                 }
                 if (initial in listOf("chat", "range", "result", "empty", "progress")) {
                     var show by remember { mutableStateOf(true) }
-                    AiConversationDialog(show, if (initial == "chat") null else if (initial in listOf("range", "empty", "progress")) AiTask.SUMMARY else AiTask.READ,
+                    AiConversationDialog(show, if (initial == "chat") null else AiTask.SUMMARY,
                             "示例会话", true, true, false, false,
                             observe = { it(null); AiCancellation {} },
                             generate = { _, _, _, progress, _, callback ->

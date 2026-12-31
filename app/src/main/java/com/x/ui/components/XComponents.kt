@@ -1,7 +1,6 @@
 package com.x.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -31,10 +30,8 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,8 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -499,92 +494,6 @@ internal fun XSwitchRow(
     }
 }
 
-/** 可点击进入且右侧带开关的设置行：点击行与开关各自响应；可点击时带进入箭头，不可点击时文字置灰、不显示箭头，开关仍可操作。 */
-@Composable
-internal fun XSwitchArrowRow(
-        title: String,
-        summary: String? = null,
-        icon: ImageVector? = null,
-        checked: Boolean,
-        enabled: Boolean = true,
-        switchEnabled: Boolean = true,
-        onCheckedChange: (Boolean) -> Unit,
-        onClick: () -> Unit
-) {
-    val startAction: (@Composable () -> Unit)? = icon?.let { image -> { XPreferenceIcon(image, enabled) } }
-    val endActions: @Composable RowScope.() -> Unit = {
-        RowSwitch(title, checked, switchEnabled, if (enabled) 8.dp else 16.dp, onCheckedChange)
-    }
-    if (enabled) {
-        ArrowPreference(title = title, summary = summary, onClick = onClick, startAction = startAction, endActions = endActions)
-    } else {
-        BasicComponent(startAction = startAction, endActions = endActions) {
-            Text(
-                    text = title,
-                    style = MiuixTheme.textStyles.headline1,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.disabledOnSurface
-            )
-            if (!summary.isNullOrBlank()) {
-                Text(
-                        text = summary,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.disabledOnSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowSwitch(title: String, checked: Boolean, enabled: Boolean, endPadding: Dp, onCheckedChange: (Boolean) -> Unit) {
-    Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.padding(end = endPadding).semantics {
-                contentDescription = "$title 开关"
-            },
-            enabled = enabled
-    )
-}
-
-/** 封顶高度尚未测得时按每行估高，测得后改用实际高度。 */
-private val RowEstimate = 72.dp
-
-/** 行列表：不超过 maxRows 行时按实际高度完整显示；超过时按前 maxRows 行的高度封顶，在列表内滚动。 */
-@Composable
-internal fun XBoundedRows(
-        maxRows: Int,
-        rows: List<@Composable () -> Unit>,
-        modifier: Modifier = Modifier,
-        spacing: Dp = 12.dp,
-        footer: (@Composable () -> Unit)? = null
-) {
-    val heights = remember(maxRows) { mutableStateListOf(*Array(maxRows) { 0 }) }
-    val density = LocalDensity.current
-    val limit = if (rows.size <= maxRows) null else {
-        val gap = with(density) { spacing.roundToPx() }
-        if (heights.all { it > 0 }) heights.sum() + gap * (maxRows - 1)
-        else with(density) { (RowEstimate * maxRows + spacing * (maxRows - 1)).roundToPx() }
-    }
-    val scroll = if (limit == null) Modifier else Modifier.heightIn(max = with(density) { limit.toDp() })
-            .verticalScroll(rememberScrollState())
-    Column(modifier.fillMaxWidth().then(scroll)) {
-        rows.forEachIndexed { index, row ->
-            key(index) {
-                Box(Modifier.fillMaxWidth()
-                        .padding(top = if (index > 0) spacing else 0.dp)
-                        .onSizeChanged { if (index < maxRows && heights[index] != it.height) heights[index] = it.height }) {
-                    row()
-                }
-            }
-        }
-        footer?.let { Box(Modifier.padding(top = if (rows.isEmpty()) 0.dp else spacing)) { it() } }
-    }
-}
-
 /** 带语义图标的下拉设置项。 */
 @Composable
 internal fun XDropdownRow(
@@ -836,6 +745,7 @@ internal fun XDialogForm(
         contentSpacing: Dp = 16.dp,
         actionsSpacing: Dp = 24.dp,
         actionRowSpacing: Dp = 8.dp,
+        scrollContent: Boolean = true,
         actions: @Composable ColumnScope.() -> Unit,
         content: @Composable ColumnScope.() -> Unit
 ) {
@@ -847,7 +757,7 @@ internal fun XDialogForm(
                 modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
+                        .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(contentSpacing)
         ) {
             content()
@@ -870,7 +780,8 @@ internal fun XDialogActions(
         secondaryText: String? = null,
         onSecondary: (() -> Unit)? = null,
         enabled: Boolean = true,
-        primaryEnabled: Boolean = true
+        primaryEnabled: Boolean = true,
+        secondaryEnabled: Boolean = enabled
 ) {
     Column(
             modifier = Modifier.fillMaxWidth(),
@@ -887,7 +798,7 @@ internal fun XDialogActions(
                 }
                 TextButton(
                         text = secondaryText,
-                        enabled = enabled,
+                        enabled = enabled && secondaryEnabled,
                         onClick = onSecondary,
                         modifier = Modifier.weight(1f)
                 )

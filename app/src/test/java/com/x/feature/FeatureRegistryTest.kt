@@ -14,9 +14,9 @@ class FeatureRegistryTest {
 
     @Test
     fun `每个宿主的清单数量固定`() {
-        assertEquals(49, WeChatFeatures.all.size)
+        assertEquals(52, WeChatFeatures.all.size)
         assertEquals(6, FeatureRegistry.of(FeatureRegistry.QQ).size)
-        assertEquals(55, FeatureRegistry.all.size)
+        assertEquals(58, FeatureRegistry.all.size)
     }
 
     @Test
@@ -33,6 +33,52 @@ class FeatureRegistryTest {
                 setOf("CHAT", "MOMENTS", "ADS", "PAYMENT", "OTHER", "AI"),
                 WeChatFeatures.all.map { it.group }.toSet()
         )
+    }
+
+    @Test
+    fun `聊天转朋友圈并入父功能且视频转语音保持独立`() {
+        assertNull(FeatureRegistry.find("chat_moments_forward"))
+        val features = FeatureManager.featuresFor(FeatureRegistry.WECHAT)
+        assertEquals(WeChatFeatures.all.map { it.id }.toSet(), features.map { it.spec.id }.toSet())
+        assertEquals(1, features.count { it is com.x.feature.wechat.SnsForwardFeature })
+        val video = WeChatFeatures.VIDEO_TO_VOICE
+        assertEquals("CHAT", video.group)
+        assertEquals("feature_video_to_voice_enabled", video.configKey)
+        assertFalse(video.defaultEnabled)
+        assertTrue(video.toggleable)
+        assertFalse(video.locked)
+        assertEquals(listOf("chat_bind", "message_menu_create", "message_menu_click"), video.requiredTargets)
+        assertTrue(video.optionalTargets.containsAll(listOf("voice_info_remove", "voice_send_fail")))
+        assertEquals(setOf("chat_video_path", "chat_video_path_msg", "chat_video_info", "chat_video_values", "chat_media_input"),
+                video.optionalTargets.filter { it.startsWith("chat_") }.toSet())
+        assertFalse(video.optionalTargets.any { it.startsWith("chat_image_") })
+        assertEquals(video.optionalTargets.size, video.optionalTargets.toSet().size)
+        assertEquals(17, WeChatFeatures.all.count { it.group == "CHAT" })
+        val parent = WeChatFeatures.FAKE_SNS_FORWARD
+        assertTrue(parent.optionalTargets.containsAll(listOf(
+                "chat_bind", "message_menu_create", "message_menu_click", "message_identity", "ai_chat_talker",
+                "chat_image_path", "chat_image_storage", "chat_image_record", "chat_image_record_msg", "chat_image_record_svr", "chat_image_by_id",
+                "chat_video_path", "chat_video_path_msg", "chat_video_info",
+                "chat_image_download_service", "chat_image_download", "chat_image_convert", "chat_video_values", "chat_media_input",
+                "chat_live_media_factory", "chat_live_download_exec",
+                "chat_multi_menu_create", "chat_multi_menu_click", "chat_multi_exit", "chat_multi_selected", "chat_multi_toggle")))
+        assertFalse(parent.optionalTargets.contains("chat_image_values"))
+        assertTrue(parent.optionalTargets.none { it in parent.requiredTargets })
+        assertEquals(parent.optionalTargets.size, parent.optionalTargets.toSet().size)
+        assertEquals(listOf("sns_menu_create", "sns_delete"), parent.requiredTargets)
+    }
+
+    @Test
+    fun `图片助手合并勾选并入原功能且为可选锚点`() {
+        val feature = WeChatFeatures.AUTO_ORIGINAL_IMAGE
+        assertEquals("图片助手", feature.label)
+        assertEquals("原图、实况、合并与看原图", feature.summary)
+        assertTrue(feature.summary.length <= 12)
+        assertEquals("feature_auto_original_image_enabled", feature.configKey)
+        assertFalse(feature.defaultEnabled)
+        assertTrue(feature.optionalTargets.containsAll(
+                listOf("gallery_media_group_bar_checked", "gallery_media_group_chrome_visibility")))
+        assertTrue(feature.optionalTargets.none { it in feature.requiredTargets })
     }
 
     @Test
@@ -71,7 +117,7 @@ class FeatureRegistryTest {
     }
 
     @Test
-    fun `朋友圈转发只声明原生转发所需的素材与流程能力`() {
+    fun `朋友圈转发保留原生目标并将聊天能力声明为可选`() {
         val forward = WeChatFeatures.FAKE_SNS_FORWARD
         assertEquals("转发朋友圈", forward.label)
         assertTrue(forward.optionalTargets.containsAll(listOf(
@@ -82,7 +128,7 @@ class FeatureRegistryTest {
         )))
         assertTrue(forward.optionalTargets.none { it in setOf(
                 "ai_text_scene", "net_scene_queue", "scheduled_send_image", "scheduled_send_video",
-                "message_identity", "display_name", "ai_contact_exclusions", "ai_contact_invisible"
+                "display_name", "ai_contact_exclusions", "ai_contact_invisible"
         ) })
         assertEquals(listOf("sns_menu_create", "sns_delete"), forward.requiredTargets)
     }

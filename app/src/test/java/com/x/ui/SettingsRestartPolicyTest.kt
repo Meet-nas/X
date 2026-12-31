@@ -2,6 +2,7 @@ package com.x.ui
 
 import com.x.config.XConfig
 import com.x.config.XSettings
+import com.x.feature.wechat.WeChatFeatures
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
@@ -27,13 +28,44 @@ class SettingsRestartPolicyTest {
         val flags = mapOf(
                 XSettings.KEY_REAL_NAME_GROUP_NICKNAME to false,
                 XSettings.KEY_RED_PACKET_GRAB_SELF to true,
-                XSettings.KEY_SNS_COMMENT_ANTI_RECALL to true
+                XSettings.KEY_SNS_COMMENT_ANTI_RECALL to true,
+                XSettings.KEY_CHAT_MOMENTS_FORWARD to true
         )
         assertTrue(flags.keys.none(SettingsRestartPolicy::requiresRestart))
         assertFalse(SettingsRestartPolicy.changed(emptyMap<String, Any>(), flags))
         assertTrue(ChatUi().realNameGroupNickname)
         assertTrue(ToolsUi().redPacketGrabSelf)
         assertTrue(MomentsUi().commentAntiRecallEnabled)
+        assertTrue(MomentsUi().chatMomentsForwardEnabled)
+    }
+
+    @Test
+    fun requestedAssistantAndGestureSubSwitchesDefaultToEnabled() {
+        assertTrue(XSettings.DEFAULT_AUDIO_TO_VOICE)
+        assertTrue(XSettings.DEFAULT_IMAGE_TO_EMOJI)
+        assertTrue(XSettings.DEFAULT_CHAT_MOMENTS_FORWARD)
+        assertTrue(XSettings.DEFAULT_BLOCK_AT_ALL_NOTIFY)
+        assertTrue(XSettings.DEFAULT_BLOCK_AT_MUTE_ME_NOTIFY)
+        assertTrue(XSettings.DEFAULT_BLOCK_AT_ME_NOTIFY)
+        assertTrue(XSettings.DEFAULT_QUICK_MARK_READ_MENU)
+        assertFalse(SettingsRestartPolicy.requiresRestart(XSettings.KEY_QUICK_MARK_READ_MENU))
+        val chat = ChatUi()
+        assertTrue(chat.quickMarkReadMenu)
+        assertTrue(chat.audioToVoice)
+        assertTrue(chat.imageToEmoji)
+        assertTrue(chat.swipeQuote)
+        assertTrue(chat.swipeRepeat)
+        assertTrue(chat.longPressRepeat)
+        assertTrue(chat.blockAtAll)
+        assertTrue(chat.blockAtMuteMe)
+        assertTrue(chat.blockAtMe)
+        assertFalse(chat.editMessageTimeEnabled)
+        assertTrue(MomentsUi().chatMomentsForwardEnabled)
+        assertFalse(WeChatFeatures.VOICE_FORWARD.defaultEnabled)
+        assertFalse(WeChatFeatures.EMOJI_SAVE.defaultEnabled)
+        assertFalse(WeChatFeatures.FAKE_SNS_FORWARD.defaultEnabled)
+        assertFalse(WeChatFeatures.REPEAT_MESSAGE.defaultEnabled)
+        assertFalse(WeChatFeatures.BLOCK_AT_NOTIFICATION.defaultEnabled)
     }
 
     @Test

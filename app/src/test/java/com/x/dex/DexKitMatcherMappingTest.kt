@@ -16,6 +16,7 @@ import com.x.rule.ParamShape
 import com.x.rule.ParameterShape
 import com.x.rule.SetMode
 import com.x.rule.UsingFieldPattern
+import com.x.rule.filterByVersion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -129,6 +130,34 @@ class DexKitMatcherMappingTest {
         val shape = (call(matcher, "getAllOfMatchers") as List<*>).single()!!
         assertNotNull(call(shape, "getNameMatcher"))
         assertNotNull(call(shape, "getParamsMatcher"))
+    }
+
+    @Test
+    fun topLevelUsingFieldsMatchFieldTypes() {
+        val matcher = DexKitMatchers.method(com.x.rule.AnchorRule("t",
+                usingFields = listOf("Lcom/x/DownloadService;", "Ljava/util/List;")))
+        val fields = call(matcher, "getUsingFieldsMatcher") as List<*>
+        assertEquals(2, fields.size)
+        for ((index, expected) in listOf("com.x.DownloadService", "java.util.List").withIndex()) {
+            val usingField = fields[index]!!
+            assertEquals(UsingType.Any, call(usingField, "getUsingType"))
+            val field = call(usingField, "getMatcher")!!
+            val type = call(field, "getTypeMatcher")!!
+            val name = call(type, "getClassNameMatcher")!!
+            assertEquals(expected, call(name, "getValue"))
+        }
+    }
+
+    @Test
+    fun bundledWechatRulesBuildEngineMatchersForBothVersions() {
+        val rules = com.x.rule.RuleSetParser.parse(
+                java.io.File("src/main/assets/anchors/wechat.json").readText(), "asset")
+        for (version in listOf(3220L, 3240L)) {
+            for (rule in rules.filterByVersion(version).rules) {
+                assertNotNull("$version ${rule.id}", DexKitMatchers.method(rule))
+                assertNotNull("$version ${rule.id}", DexKitMatchers.clazz(rule))
+            }
+        }
     }
 
     @Test

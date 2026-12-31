@@ -66,20 +66,105 @@ internal object AiReportImage {
     }
 
     fun saveToAlbum(context: Context, image: AiReportImageFile, check: () -> Unit) {
-        require(Build.VERSION.SDK_INT >= 29) { "请使用文件选择器保存图片" }
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "聊天总结-${System.currentTimeMillis()}.png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ChatSummaries")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
+        saveImageToAlbum(context, image.file, "聊天总结-${System.currentTimeMillis()}.png", "image/png", check)
+    }
+}
+
+/** 把本地图片写入系统相册的 Pictures/X 目录，调用方需在 SDK 29 以下走文件选择器。 */
+internal fun saveImageToAlbum(context: Context, file: File, displayName: String, mimeType: String, check: () -> Unit = {}) {
+    require(Build.VERSION.SDK_INT >= 29) { "请使用文件选择器保存图片" }
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+        put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/X")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    check()
+    val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)) { "图片无法保存" }
+    try {
+        requireNotNull(resolver.openOutputStream(uri)).use { output -> file.inputStream().use { it.copyTo(output) } }
         check()
-        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)) { "图片无法保存" }
+        check(resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1) { "图片保存未完成" }
+    } catch (error: Throwable) { resolver.delete(uri, null, null); throw error }
+}
+
+internal fun imageMimeOf(file: File): String = when (file.extension.lowercase()) {
+    "gif" -> "image/gif"
+    "jpg", "jpeg" -> "image/jpeg"
+    "webp" -> "image/webp"
+    else -> "image/png"
+}
+
+/** SDK 29 以下通过系统文件选择器依次保存多张图片，用户取消当前项即结束本轮保存。 */
+internal class LegacyImageSaveQueue(private val context: Context, private val requestCode: Int) {
+    private var files: List<File> = emptyList()
+    private var index = 0
+    private var savedCount = 0
+    private var cleanup: () -> Unit = {}
+    private var onDone: (Result<Int>) -> Unit = {}
+
+    fun start(files: List<File>, cleanup: () -> Unit = {}, onDone: (Result<Int>) -> Unit) {
+        if (this.files.isNotEmpty() || files.isEmpty()) return
+        this.files = files
+        this.cleanup = cleanup
+        this.onDone = onDone
+        next()
+    }
+
+    fun cancel() {
+        HostResultBridge.cancel(requestCode)
+        val clean = cleanup
+        files = emptyList(); index = 0; savedCount = 0
+        cleanup = {}; onDone = {}
+        runCatching { clean() }
+    }
+
+    private fun next() {
+        if (index >= files.size) { finish(Result.success(savedCount)); return }
+        val file = files[index]
+        val ext = file.extension.lowercase().ifBlank { "png" }
+        val title = if (file.name.contains('.')) file.name else "图片-$index.$ext"
+        val activity = context.reportActivity()
+        if (activity == null || !HostResultBridge.prepare(activity, requestCode, ::onPicked)) {
+            finish(Result.failure(IllegalStateException("文件保存通道未就绪")))
+            return
+        }
+        val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = imageMimeOf(file)
+            putExtra(android.content.Intent.EXTRA_TITLE, title)
+            addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
         try {
-            requireNotNull(resolver.openOutputStream(uri)).use { output -> image.file.inputStream().use { it.copyTo(output) } }
-            check()
-            check(resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1) { "图片保存未完成" }
-        } catch (error: Throwable) { resolver.delete(uri, null, null); throw error }
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, requestCode)
+        } catch (_: Exception) {
+            HostResultBridge.cancel(requestCode)
+            finish(Result.failure(IllegalStateException("无法打开图片保存位置")))
+        }
+    }
+
+    private fun onPicked(intent: android.content.Intent?) {
+        val uri = intent?.data ?: run { finish(Result.success(savedCount)); return }
+        if (index >= files.size) { finish(Result.success(savedCount)); return }
+        val current = files[index]
+        AiUiWork.run(block = {
+            requireNotNull(context.contentResolver.openOutputStream(uri, "w")).use { output ->
+                current.inputStream().use { it.copyTo(output) }
+            }
+        }) { result ->
+            result.onSuccess { savedCount++; index++; next() }
+                    .onFailure { finish(Result.failure(it)) }
+        }
+    }
+
+    private fun finish(result: Result<Int>) {
+        val callback = onDone
+        val clean = cleanup
+        files = emptyList(); index = 0; savedCount = 0
+        cleanup = {}; onDone = {}
+        runCatching { clean() }
+        callback(result)
     }
 }

@@ -4,31 +4,46 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import com.x.api.AudioTrackPolicy
 import com.x.api.PcmAudio
 import com.x.api.SilkAudio
+import com.x.api.audioDurationLimitMessage
 import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
-/** 外部音频转换为微信 SILK 与试听 WAV。 */
+/** 视频或音频的音轨转换为微信 SILK 与试听 WAV。 */
 internal object ApiAudioCodec {
     data class Result(val silk: File, val preview: File, val duration: Int)
     private val lock = Any()
     private const val RECORDER = "com.tencent.mm.modelvoice.MediaRecorder"
     private val SILK_MAGIC = "#!SILK_V3".toByteArray()
 
-    fun convert(source: File, directory: File, loader: ClassLoader, check: () -> Unit, progress: (String, Float?) -> Unit): Result = synchronized(lock) {
+    fun convert(source: File, directory: File, loader: ClassLoader, check: () -> Unit, progress: (String, Float?) -> Unit): Result =
+            convertWithOptions(source, directory, loader, check, 60_000, 60_000, progress)
+
+    fun convertWithOptions(
+            source: File,
+            directory: File,
+            loader: ClassLoader,
+            check: () -> Unit,
+            maxDurationMs: Int,
+            previewMaxDurationMs: Int,
+            progress: (String, Float?) -> Unit
+    ): Result = synchronized(lock) {
+        require(maxDurationMs > 0 && previewMaxDurationMs > 0) { "音轨时长上限无效" }
         check()
         progress("正在解码音频", 0.25f)
         val head = ByteArray(16)
         val read = source.inputStream().use { it.read(head) }
-        val pcm = if (read > 0 && SilkAudio.header(head.copyOf(read)) > 0) decodeSilk(source, loader, check) else decode(source, check)
+        val pcm = if (read > 0 && SilkAudio.header(head.copyOf(read)) > 0) decodeSilk(source, loader, maxDurationMs, check) else decode(source, maxDurationMs, check)
         check()
         val duration = PcmAudio.duration(pcm)
-        require(duration in 1..60_000) { "语音超过 60 秒，请缩短文字后重新生成" }
+        require(duration in 1..maxDurationMs) { audioDurationLimitMessage(maxDurationMs) }
         val preview = File(directory, "preview.wav")
+        val previewBytes = ConvertPolicy.previewPcmByteCount(pcm.size, previewMaxDurationMs)
         progress("正在生成试听", 0.55f)
-        preview.writeBytes(PcmAudio.wav(pcm))
+        preview.writeBytes(PcmAudio.wav(if (previewBytes >= pcm.size) pcm else pcm.copyOf(previewBytes)))
         val target = File(directory, "voice.silk")
         progress("正在转换微信语音", 0.6f)
         try {
@@ -41,21 +56,22 @@ internal object ApiAudioCodec {
         } catch (failure: Throwable) { target.delete(); throw failure }
     }
 
-    private fun decode(source: File, check: () -> Unit): ByteArray {
+    private fun decode(source: File, maxDurationMs: Int, check: () -> Unit): ByteArray {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            extractor.setDataSource(source.absolutePath)
+            try { extractor.setDataSource(source.absolutePath) }
+            catch (failure: Exception) { throw IllegalStateException("视频或音频格式不支持，或文件尚未完整下载", failure) }
             val track = (0 until extractor.trackCount).firstOrNull { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-                    ?: error("接口未返回可解码音频，请检查音频返回配置")
+                    ?: error("文件没有可转换的音轨")
             extractor.selectTrack(track)
             val format = extractor.getTrackFormat(track)
-            if (format.containsKey(MediaFormat.KEY_DURATION)) require(format.getLong(MediaFormat.KEY_DURATION) <= 60_500_000) { "语音超过 60 秒，请缩短文字后重新生成" }
+            if (format.containsKey(MediaFormat.KEY_DURATION)) AudioTrackPolicy.duration(format.getLong(MediaFormat.KEY_DURATION), maxDurationMs)
             val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
             if (mime == "audio/raw") {
                 val encoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) format.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
-                require(encoding in setOf(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_PCM_FLOAT)) { "不支持此 WAV 采样格式" }
-                val sink = PcmAudio(format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), encoding == AudioFormat.ENCODING_PCM_FLOAT)
+                require(encoding in setOf(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_PCM_FLOAT)) { "不支持此音频采样格式" }
+                val sink = PcmAudio(format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), encoding == AudioFormat.ENCODING_PCM_FLOAT, maxDurationMs)
                 val buffer = java.nio.ByteBuffer.allocate(256 * 1024)
                 while (true) {
                     check(); buffer.clear()
@@ -67,10 +83,11 @@ internal object ApiAudioCodec {
                 }
                 return sink.finish()
             }
-            val decoder = MediaCodec.createDecoderByType(mime)
+            val decoder = try { MediaCodec.createDecoderByType(mime) }
+            catch (failure: Exception) { throw IllegalStateException("设备不支持此音轨格式", failure) }
             codec = decoder
-            decoder.configure(format, null, null, 0)
-            decoder.start()
+            try { decoder.configure(format, null, null, 0); decoder.start() }
+            catch (failure: Exception) { throw IllegalStateException("音轨格式不支持，或文件数据不完整", failure) }
             var inputEnded = false
             var outputEnded = false
             var normalizer: PcmAudio? = null
@@ -102,7 +119,7 @@ internal object ApiAudioCodec {
                     val next = Triple(output.getInteger(MediaFormat.KEY_SAMPLE_RATE), output.getInteger(MediaFormat.KEY_CHANNEL_COUNT), encoding)
                     require(configured == null || configured == next) { "音频中途改变采样格式" }
                     configured = next
-                    if (normalizer == null) normalizer = PcmAudio(next.first, next.second, encoding == AudioFormat.ENCODING_PCM_FLOAT)
+                    if (normalizer == null) normalizer = PcmAudio(next.first, next.second, encoding == AudioFormat.ENCODING_PCM_FLOAT, maxDurationMs)
                 } else if (index >= 0) {
                     try {
                         if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
@@ -110,7 +127,7 @@ internal object ApiAudioCodec {
                             output.position(info.offset); output.limit(info.offset + info.size)
                             val bytes = ByteArray(info.size)
                             output.get(bytes)
-                            val sink = normalizer ?: PcmAudio(format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)).also { normalizer = it }
+                            val sink = normalizer ?: PcmAudio(format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), false, maxDurationMs).also { normalizer = it }
                             sink.append(bytes)
                         }
                         outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
@@ -118,7 +135,7 @@ internal object ApiAudioCodec {
                 }
             }
             return requireNotNull(normalizer) { "未解码到音频" }.finish()
-        } catch (failure: IllegalArgumentException) { throw IllegalStateException("音频无法解码，请检查接口返回内容与格式", failure) }
+        } catch (failure: MediaCodec.CodecException) { throw IllegalStateException("音轨格式不支持，或文件数据不完整", failure) }
         finally {
             codec?.let { used -> try { used.stop() } catch (_: IllegalStateException) { }; try { used.release() } catch (_: IllegalStateException) { } }
             extractor.release()
@@ -167,7 +184,7 @@ internal object ApiAudioCodec {
         } finally { invoke(release, handle) }
     }
 
-    private fun decodeSilk(source: File, loader: ClassLoader, check: () -> Unit): ByteArray {
+    private fun decodeSilk(source: File, loader: ClassLoader, maxDurationMs: Int, check: () -> Unit): ByteArray {
         val data = source.readBytes()
         SilkAudio.frames(data)
         val type = Class.forName(RECORDER, true, loader)
@@ -177,15 +194,16 @@ internal object ApiAudioCodec {
         val handle = (invoke(init, PcmAudio.SAMPLE_RATE, data, data.size, 0L) as Number).toLong()
         check(handle != 0L) { "SILK 音频解码失败" }
         try {
-            val sink = PcmAudio(PcmAudio.SAMPLE_RATE, 1)
+            val sink = PcmAudio(PcmAudio.SAMPLE_RATE, 1, false, maxDurationMs)
             val frame = ByteArray(640)
-            repeat(3001) {
+            val maxFrames = (maxDurationMs + 19) / 20 + 2
+            repeat(maxFrames) {
                 check()
                 val status = (invoke(decode, frame, 320.toShort(), handle) as Number).toInt()
                 if (status <= 0) return sink.finish()
                 sink.append(frame)
             }
-            error("语音超过 60 秒，请缩短文字后重新生成")
+            error(audioDurationLimitMessage(maxDurationMs))
         } finally { invoke(release, handle) }
     }
 

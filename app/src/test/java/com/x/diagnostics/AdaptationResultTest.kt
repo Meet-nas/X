@@ -217,7 +217,10 @@ class AdaptationResultTest {
         val advisory = result(failures = listOf("自动重查仅核对已有缓存")).copy(
                 enabledFeatures = setOf(feature.id))
         assertFalse(advisory.requiresAttention)
-        assertTrue(advisory.copy(environmentIncomplete = true).requiresAttention)
+        val incomplete = advisory.copy(environmentIncomplete = true)
+        assertTrue(incomplete.requiresAttention)
+        assertEquals(0, incomplete.attentionFeatureCount)
+        assertTrue(incomplete.issues.any { it.id.startsWith("environment_") })
         assertFalse(advisory.copy(environmentIncomplete = true, enabledFeatures = emptySet()).requiresAttention)
         assertNotEquals(advisory.fingerprint(), advisory.copy(enabledFeatures = emptySet()).fingerprint())
     }

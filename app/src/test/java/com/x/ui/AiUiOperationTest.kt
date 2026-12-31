@@ -50,4 +50,18 @@ class AiUiOperationTest {
         assertEquals(2, completed)
         assertFalse(operation.busy)
     }
+
+    @Test fun `聊天总结预设含最近30天且下标映射准确`() {
+        assertEquals(listOf("今天", "昨天", "最近1小时", "最近24小时", "最近7天", "最近30天"), SUMMARY_RANGE_PRESETS)
+        assertEquals(com.x.ai.AiTimeRange.yesterday(), summaryPresetRange(1))
+        val expectedHours = mapOf(2 to 1L, 3 to 24L, 4 to 168L, 5 to 720L)
+        for ((index, hours) in expectedHours) {
+            val range = summaryPresetRange(index)
+            assertEquals(hours * 3_600_000L, range.end - range.start)
+            assertTrue(range.end - System.currentTimeMillis() in -10_000L..10_000L)
+            range.validate()
+        }
+        assertTrue(runCatching { summaryPresetRange(6) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { summaryPresetRange(-1) }.exceptionOrNull() is IllegalArgumentException)
+    }
 }

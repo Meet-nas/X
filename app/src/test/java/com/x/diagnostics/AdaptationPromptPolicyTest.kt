@@ -29,10 +29,19 @@ class AdaptationPromptPolicyTest {
 
     @Test
     fun lateScansWithoutActiveAnchoredFeaturesDoNotRecommendRestart() {
-        assertTrue(AdaptationPromptPolicy.shouldSuggestRestart(true, true))
-        assertFalse(AdaptationPromptPolicy.shouldSuggestRestart(true, false))
-        assertFalse(AdaptationPromptPolicy.shouldSuggestRestart(false, true))
-        assertFalse(AdaptationPromptPolicy.shouldSuggestRestart(false, false))
+        assertTrue(AdaptationPromptPolicy.shouldSuggestRestart(true, true, true))
+        assertFalse(AdaptationPromptPolicy.shouldSuggestRestart(true, false, true))
+        assertFalse(AdaptationPromptPolicy.shouldSuggestRestart(false, true, true))
+        assertFalse(AdaptationPromptPolicy.shouldSuggestRestart(false, false, true))
+    }
+
+    @Test
+    fun incompleteEnvironmentNeverRecommendsRestart() {
+        for (late in listOf(false, true)) {
+            for (installed in listOf(false, true)) {
+                assertFalse(AdaptationPromptPolicy.shouldSuggestRestart(late, installed, false))
+            }
+        }
     }
 
 }

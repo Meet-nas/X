@@ -1299,6 +1299,9 @@ internal object SnsFakeSupport {
                         current.config,
                         XConfig.KEY_FAKE_SNS_FORWARD,
                         XConfig.DEFAULT_FAKE_SNS_FORWARD
+                ) && current.config.getBoolean(
+                        XSettings.KEY_SNS_FORWARD_MOMENT_ACTION,
+                        XSettings.DEFAULT_SNS_FORWARD_MOMENT_ACTION
                 )
                 else -> false
             }

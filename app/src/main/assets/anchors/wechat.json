@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "hostId": "wechat",
-  "rulesVersion": 125,
+  "rulesVersion": 136,
   "signature": "",
   "rules": [
     {
@@ -195,6 +195,239 @@
       "returnType": "void"
     },
     {
+      "id": "chat_image_path",
+      "name": "聊天图片完整路径",
+      "minVersionCode": 3220,
+      "strings": ["[getBigPicPath] msg is null."],
+      "exactStrings": true,
+      "paramCount": 1,
+      "returnType": "java.lang.String"
+    },
+    {
+      "id": "chat_image_storage",
+      "name": "聊天图片存储服务",
+      "minVersionCode": 3220,
+      "paramCount": 0,
+      "methodShape": {
+        "accessFlags": {"mask": 8, "contains": true},
+        "returnTypeShape": {"usingStrings": [{"value": "[getBigPicPath] msg is null.", "match": "equals"}]}
+      }
+    },
+    {
+      "id": "chat_image_record",
+      "name": "聊天图片完整状态读取",
+      "minVersionCode": 3220,
+      "classStrings": ["[getBigPicPath] msg is null."],
+      "strings": ["msglocalid=? AND msgTalker=?"],
+      "exactStrings": true,
+      "paramTypes": ["java.lang.String", "long"],
+      "methodShape": {
+        "returnTypeShape": {"methods": [{"paramCount": 0, "returnType": "android.content.ContentValues"}]}
+      }
+    },
+    {
+      "id": "chat_video_path",
+      "name": "聊天视频完整路径",
+      "minVersionCode": 3220,
+      "strings": ["MicroMsg.C2CVideoPathFeatureService", "success restore file, from ", ".mp4"],
+      "exactStrings": true,
+      "paramTypes": ["java.lang.String"],
+      "returnType": "java.lang.String"
+    },
+    {
+      "id": "chat_video_info",
+      "name": "聊天视频完整状态读取",
+      "minVersionCode": 3220,
+      "classShape": {"usingStrings": [{"value": "MicroMsg.VideoLogic", "match": "equals"}]},
+      "paramTypes": ["java.lang.String"],
+      "methodShape": {
+        "accessFlags": {"mask": 8, "contains": true},
+        "returnTypeShape": {"usingStrings": ["VideoInfo{fileName='"]}
+      }
+    },
+    {
+      "id": "chat_image_by_id",
+      "name": "聊天图片关联原记录读取",
+      "minVersionCode": 3220,
+      "classStrings": ["[getBigPicPath] msg is null."],
+      "strings": ["id=?"],
+      "exactStrings": true,
+      "paramTypes": ["java.lang.Long"],
+      "methodShape": {"returnTypeShape": {"methods": [{"paramCount": 0, "returnType": "android.content.ContentValues"}]}}
+    },
+    {
+      "id": "chat_image_record_msg",
+      "name": "按消息读取聊天图片原记录",
+      "minVersionCode": 3220,
+      "classStrings": ["[getBigPicPath] msg is null."],
+      "strings": ["deleteByMsg can't find correspond imgInfo"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "methodShape": {
+        "accessFlags": {"mask": 1, "contains": true},
+        "params": {"positional": [{"typeShape": {"methods": [{"name": "getCreateTime", "paramCount": 0, "returnType": "long"}]}}]},
+        "returnTypeShape": {"methods": [{"paramCount": 0, "returnType": "android.content.ContentValues"}]}
+      }
+    },
+    {
+      "id": "chat_image_record_svr",
+      "name": "按服务端编号读取聊天图片原记录",
+      "minVersionCode": 3220,
+      "classStrings": ["[getBigPicPath] msg is null."],
+      "strings": ["msgSvrId=?"],
+      "exactStrings": true,
+      "paramTypes": ["java.lang.String", "long"],
+      "methodShape": {"returnTypeShape": {"methods": [{"paramCount": 0, "returnType": "android.content.ContentValues"}]}}
+    },
+    {
+      "id": "chat_live_media_factory",
+      "name": "聊天实况媒体配对工厂",
+      "minVersionCode": 3220,
+      "strings": ["create ChatLiveMediaInfo with MediaInfoLevel.DEFAULT("],
+      "exactStrings": true,
+      "paramCount": 2,
+      "methodShape": {
+        "params": {"positional": [{"typeShape": {"methods": [{"name": "getCreateTime", "paramCount": 0, "returnType": "long"}]}}, {}]}
+      }
+    },
+    {
+      "id": "chat_live_download_exec",
+      "name": "聊天实况动态片段下载执行",
+      "minVersionCode": 3220,
+      "classStrings": ["MicroMsg.ImgUpload.MsgImgFeatureService"],
+      "paramCount": 2,
+      "returnType": "java.lang.Object",
+      "methodShape": {
+        "accessFlags": {"mask": 1, "contains": true}
+      }
+    },
+    {
+      "id": "chat_video_path_msg",
+      "name": "按消息读取聊天视频完整路径",
+      "minVersionCode": 3220,
+      "classStrings": ["MicroMsg.C2CVideoPathFeatureService"],
+      "strings": ["msgInfo"],
+      "exactStrings": true,
+      "paramCount": 2,
+      "returnType": "java.lang.String",
+      "methodShape": {
+        "accessFlags": {"mask": 1, "contains": true},
+        "params": {"positional": [{}, {"type": "boolean"}]}
+      }
+    },
+    {
+      "id": "chat_image_download",
+      "name": "普通聊天图片正常下载",
+      "minVersionCode": 3220,
+      "strings": ["ModelImage.DownloadImgService", "] add failed, task already done"],
+      "exactStrings": true,
+      "paramCount": 8,
+      "returnType": "int",
+      "methodShape": {
+        "params": {"positional": [
+          {"type": "long"}, {"type": "com.tencent.mm.plugin.msg.MsgIdTalker"},
+          {"type": "int"}, {"type": "java.lang.Object"}, {"type": "int"}, {},
+          {"type": "int"}, {"type": "boolean"}
+        ]}
+      }
+    },
+    {
+      "id": "chat_image_download_service",
+      "name": "普通聊天图片正常下载服务",
+      "minVersionCode": 3220,
+      "maxVersionCode": 3239,
+      "classStrings": ["MicroMsg.CdnImageService"],
+      "usingFields": ["Lg61/j;"],
+      "paramCount": 0
+    },
+    {
+      "id": "chat_image_download_service",
+      "name": "普通聊天图片正常下载服务",
+      "minVersionCode": 3240,
+      "classStrings": ["MicroMsg.CdnImageService"],
+      "usingFields": ["Ly71/j;"],
+      "paramCount": 0
+    },
+    {
+      "id": "chat_image_convert",
+      "name": "普通图片完整格式转换",
+      "minVersionCode": 3220,
+      "strings": ["wxam2pic psdk %d, %d, %d, %d"],
+      "exactStrings": true,
+      "paramCount": 3,
+      "paramTypes": ["java.lang.String", "java.lang.String", "int"],
+      "returnType": "int"
+    },
+    {
+      "id": "chat_video_values",
+      "name": "聊天视频原记录完整状态转换",
+      "minVersionCode": 3220,
+      "classStrings": ["VideoInfo{fileName='"],
+      "strings": ["filename", "msglocalid", "totallen", "filenowsize", "netoffset"],
+      "exactStrings": true,
+      "paramCount": 0,
+      "returnType": "android.content.ContentValues"
+    },
+    {
+      "id": "chat_media_input",
+      "name": "普通聊天媒体VFS读取",
+      "minVersionCode": 3220,
+      "maxVersionCode": 3239,
+      "paramTypes": ["java.lang.String"],
+      "returnType": "java.io.InputStream",
+      "methodShape": {"declaredClass": "com.tencent.mm.vfs.z6", "accessFlags": {"mask": 8, "contains": true}}
+    },
+    {
+      "id": "chat_media_input",
+      "name": "普通聊天媒体VFS读取",
+      "minVersionCode": 3240,
+      "paramTypes": ["java.lang.String"],
+      "returnType": "java.io.InputStream",
+      "methodShape": {"declaredClass": "com.tencent.mm.vfs.d7", "accessFlags": {"mask": 8, "contains": true}}
+    },
+    {
+      "id": "chat_multi_menu_create",
+      "name": "聊天多选菜单创建",
+      "minVersionCode": 3220,
+      "methodName": "onCreateMMMenu",
+      "invokes": ["Lcom/tencent/wework/api/WWAPIFactory;->a(Landroid/content/Context;)Lcom/tencent/wework/api/IWWAPI;"]
+    },
+    {
+      "id": "chat_multi_menu_click",
+      "name": "聊天多选菜单点击",
+      "minVersionCode": 3220,
+      "methodName": "onMMMenuItemSelected",
+      "strings": ["FinalShareCountByType"],
+      "exactStrings": true
+    },
+    {
+      "id": "chat_multi_exit",
+      "name": "聊天退出多选",
+      "minVersionCode": 3220,
+      "classStrings": ["MicroMsg.ChattingMoreBtnBarHelper"],
+      "paramCount": 0,
+      "returnType": "void",
+      "invokes": ["Lcom/tencent/mm/ui/chatting/x3;->a()V"]
+    },
+    {
+      "id": "chat_multi_selected",
+      "name": "聊天多选消息读取",
+      "minVersionCode": 3220,
+      "packagePrefix": "Lcom/tencent/mm/ui/chatting/component/",
+      "paramCount": 0,
+      "returnType": "java.util.List",
+      "invokes": ["Ljava/util/Collections;->sort(Ljava/util/List;Ljava/util/Comparator;)V"]
+    },
+    {
+      "id": "chat_multi_toggle",
+      "name": "聊天消息选择切换",
+      "minVersionCode": 3220,
+      "packagePrefix": "Lcom/tencent/mm/ui/chatting/adapter/",
+      "paramTypes": ["com.tencent.mm.plugin.msg.MsgIdTalker"],
+      "returnType": "boolean",
+      "invokes": ["Ljava/util/concurrent/CopyOnWriteArraySet;->remove(Ljava/lang/Object;)Z"]
+    },
+    {
       "id": "chat_time_format",
       "name": "聊天原生时间格式",
       "classStrings": ["MicroMsg.TimeUtil"],
@@ -292,6 +525,24 @@
       "classStrings": ["MicroMsg.ImagePreviewUI"],
       "methodName": "onCreate",
       "paramCount": 1,
+      "returnType": "void"
+    },
+    {
+      "id": "gallery_media_group_bar_checked",
+      "name": "选图合并勾选渲染",
+      "packagePrefix": "Lcom/tencent/mm/plugin/picker/",
+      "methodName": "setMediaGroupChecked",
+      "paramTypes": ["boolean"],
+      "paramCount": 1,
+      "returnType": "void"
+    },
+    {
+      "id": "gallery_media_group_chrome_visibility",
+      "name": "选图合并栏显隐更新",
+      "strings": ["Chrome was not declared by the picker or its features: "],
+      "exactStrings": true,
+      "paramTypes": ["java.lang.Class", "boolean", "boolean"],
+      "paramCount": 3,
       "returnType": "void"
     },
     {
@@ -1463,6 +1714,149 @@
         "use": "invoke",
         "paramCount": 1,
         "returnType": "boolean"
+      }
+    },
+    {
+      "id": "conversation_mark_read",
+      "name": "会话原生标已读",
+      "strings": ["updateUnreadByTalker %s", "unReadMuteCount", "atCount"],
+      "exactStrings": true,
+      "paramCount": 1,
+      "paramTypes": ["java.lang.String"],
+      "returnType": "boolean"
+    },
+    {
+      "id": "notification_deal_notify",
+      "name": "通知派发处理",
+      "packagePrefix": "Lcom/tencent/mm/booter/notification/",
+      "strings": ["jacks dealNotify, talker:%s, msgtype:%d, tipsFlag:%d, isRevokeMesasge:%B content:%s"],
+      "exactStrings": true,
+      "paramCount": 6,
+      "returnType": "void"
+    },
+    {
+      "id": "notification_light_push",
+      "name": "轻推送通知入口",
+      "packagePrefix": "Lcom/tencent/mm/booter/notification/",
+      "strings": ["LightPush [NO NOTIFICATION] Util.isNullOrNil(userName) || Util.isNullOrNil(nickName)"],
+      "exactStrings": true,
+      "paramCount": 7,
+      "returnType": "void"
+    },
+    {
+      "id": "contact_by_username",
+      "name": "按用户名查联系人",
+      "packagePrefix": "Lcom/tencent/mm/storage/",
+      "strings": [" where username="],
+      "exactStrings": true,
+      "paramCount": 2,
+      "paramTypes": ["java.lang.String", "boolean"]
+    },
+    {
+      "id": "contact_dnd_check",
+      "name": "群免打扰判定",
+      "classStrings": ["MicroMsg.ContactStorageLogic"],
+      "paramCount": 1,
+      "returnType": "boolean",
+      "methodShape": {
+        "accessFlags": {"mask": 8, "contains": true},
+        "invokes": [{"name": "getType", "paramCount": 0, "returnType": "int"}]
+      }
+    },
+    {
+      "id": "emoji_process_path",
+      "name": "表情文件入库处理",
+      "classStrings": [
+        "sendEmoji: context is null"
+      ],
+      "paramTypes": [
+        "android.content.Context",
+        "java.lang.String"
+      ],
+      "returnType": "java.lang.String"
+    },
+    {
+      "id": "emoji_type47_send",
+      "name": "type47 表情消息发送",
+      "strings": [
+        "uploadEmoji: use SendEmojiTask, user %s, resend %b, quote %b"
+      ],
+      "exactStrings": true,
+      "paramCount": 5,
+      "returnType": "void"
+    },
+    {
+      "id": "emoji_mgr_from_service",
+      "name": "表情服务管理器入口",
+      "paramCount": 0,
+      "methodShape": {
+        "declaredClassShape": {
+          "usingStrings": [
+            "MicroMsg.EmojiFeatureService",
+            "[onAccountInitialized]"
+          ]
+        },
+        "returnTypeShape": {
+          "usingStrings": [
+            "sendEmoji: context is null"
+          ]
+        }
+      }
+    },
+    {
+      "id": "emoji_storage_mgr_singleton",
+      "name": "表情存储管理器单例",
+      "paramCount": 0,
+      "methodShape": {
+        "accessFlags": {
+          "mask": 8,
+          "contains": true
+        },
+        "returnTypeShape": {
+          "usingStrings": [
+            "MicroMsg.emoji.EmojiStorageMgr"
+          ]
+        }
+      }
+    },
+    {
+      "id": "emoji_info_storage_get",
+      "name": "表情信息存储入口",
+      "paramCount": 0,
+      "methodShape": {
+        "declaredClassShape": {
+          "usingStrings": [
+            "MicroMsg.emoji.EmojiStorageMgr"
+          ]
+        },
+        "returnTypeShape": {
+          "usingStrings": [
+            "md5 is null or invalue. md5:%s"
+          ]
+        }
+      }
+    },
+    {
+      "id": "emoji_lookup_by_md5",
+      "name": "按 MD5 查询表情信息",
+      "strings": [
+        "md5 is null or invalue. md5:%s"
+      ],
+      "exactStrings": true,
+      "paramTypes": [
+        "java.lang.String"
+      ],
+      "returnType": "com.tencent.mm.storage.emotion.EmojiInfo"
+    },
+    {
+      "id": "voice_cdn_scene",
+      "name": "长语音 CDN 上传场景类",
+      "kind": "class",
+      "classShape": {
+        "usingStrings": [
+          {"value": "MicroMsg.NetSceneUploadVoice", "match": "equals"},
+          {"value": "/cgi-bin/micromsg-bin/uploadvoice", "match": "equals"}
+        ]
       }
     }
   ]

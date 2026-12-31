@@ -13,6 +13,7 @@ import com.x.feature.wechat.AutoOriginalImageFeature
 import com.x.feature.wechat.AutoRedPacketFeature
 import com.x.feature.wechat.AutoReceiveTransferFeature
 import com.x.feature.wechat.CallMediaLimitFeature
+import com.x.feature.wechat.VideoToVoiceFeature
 import com.x.feature.wechat.RemoveForwardLimitFeature
 import com.x.feature.wechat.DisableHotUpdateFeature
 import com.x.feature.wechat.EditMessageFeature
@@ -32,6 +33,8 @@ import com.x.feature.wechat.MiniProgramEmbeddedAdsFeature
 import com.x.feature.wechat.OfficialAccountAdsFeature
 import com.x.feature.wechat.MomentsBottomDetailFeature
 import com.x.feature.wechat.PlusMenuFeature
+import com.x.feature.wechat.QuickMarkReadFeature
+import com.x.feature.wechat.AtNotificationBlockFeature
 import com.x.feature.wechat.GroupActivityFeature
 import com.x.feature.wechat.GroupMemberHistoryFeature
 import com.x.feature.wechat.GroupMemberInviterFeature
@@ -320,6 +323,7 @@ class FeatureManager(
                     MomentsSourceFeature(),
                     RepeatMessageFeature(),
                     VoiceForwardFeature(),
+                    VideoToVoiceFeature(),
                     EmojiSaveFeature(),
                     EditMessageFeature(),
                     CallMediaLimitFeature(),
@@ -338,6 +342,8 @@ class FeatureManager(
                     WeChatStepFeature(),
                     SettingsEntryFeature(),
                     PlusMenuFeature(),
+                    QuickMarkReadFeature(),
+                    AtNotificationBlockFeature(),
                     AiTextFeature(),
                     AiAutoReplyFeature(),
                     GroupActivityFeature(),

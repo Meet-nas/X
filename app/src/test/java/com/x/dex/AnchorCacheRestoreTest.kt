@@ -5,6 +5,7 @@ import com.x.rule.AnchorRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Method
@@ -111,22 +112,65 @@ class AnchorCacheRestoreTest {
         }
     }
 
-    private class Store : DexCacheStore {
+    @Test
+    fun publishedBucketRestoresInNewPoolWithoutScanning() {
+        val storage = Store()
+        val scope = DexCacheScope.build("host", "rules", "patch")
+        val bucket = DexCachePool(storage).open(scope, false)!!
+        val first = Resolver(bucket, listOf(Hit(text)))
+        first.use { assertEquals(text, it.resolve(rule, loader)) }
+        assertTrue(first.canMarkReady)
+        assertTrue(bucket.markReady())
+
+        val reopened = DexCachePool(storage).openExisting(scope)!!
+        Resolver(reopened, emptyList()).use {
+            assertEquals(text, it.resolve(rule, loader))
+            assertEquals(0, it.scans)
+        }
+    }
+
+    @Test
+    fun queryFailureDoesNotPublishSuccessfulPartialBucket() {
+        val storage = Store()
+        val scope = DexCacheScope.build("host", "rules", "patch")
+        val pool = DexCachePool(storage)
+        val bucket = pool.open(scope, false)!!
+        val resolver = Resolver(bucket, listOf(Hit(text)))
+        resolver.use {
+            assertEquals(text, it.resolve(rule, loader))
+            it.queryFails = true
+            assertTrue(it.resolveAll(rule.copy(id = "failed"), loader).isEmpty())
+        }
+        assertFalse(resolver.canMarkReady)
+        if (resolver.canMarkReady) bucket.markReady()
+        assertFalse(pool.ready(scope))
+        assertNull(DexCachePool(storage).openExisting(scope))
+    }
+
+    private class Store : DexBucketStorage {
         val data = HashMap<String, String>()
         override fun read(key: String) = data[key]
         override fun write(key: String, value: String?) {
             if (value == null) data.remove(key) else data[key] = value
         }
+        override fun <T> transaction(block: () -> T): T = block()
+        override fun stringsWithPrefix(prefix: String) = data.filterKeys { it.startsWith(prefix) }
+        override fun deletePrefix(prefix: String) { data.keys.removeAll { it.startsWith(prefix) } }
     }
 
     private data class Hit(val method: Method, val binds: Boolean = true)
 
-    private class Resolver(store: Store, private val hits: List<Hit>) :
+    private class Resolver(store: DexCacheStore, private val hits: List<Hit>) :
             CachedAnchorResolver<Hit>(store, false) {
         var scans = 0
         var classScans = 0
+        var queryFails = false
         override val engineName = "test"
-        override fun scan(rule: AnchorRule): List<Hit> { scans++; return hits }
+        override fun scan(rule: AnchorRule): List<Hit> {
+            scans++
+            check(!queryFails) { "测试查询异常" }
+            return hits
+        }
         override fun scanClassNames(rule: AnchorRule): List<String> {
             classScans++
             return listOf(OnlyConstructor::class.java.name)

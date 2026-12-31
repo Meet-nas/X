@@ -1,6 +1,8 @@
 package com.x.feature.wechat
 
 import android.app.Activity
+import android.content.SharedPreferences
+import com.x.config.XSettings
 import android.os.Handler
 import android.os.Looper
 import com.x.compat.PreparedForward
@@ -12,6 +14,7 @@ import com.x.compat.SnsSnapshot
 import com.x.compat.cardRoute
 import com.x.config.ConfigSource
 import com.x.config.XConfig
+import com.x.diagnostics.FeatureCapability
 import com.x.core.XLog
 import com.x.feature.Feature
 import com.x.feature.FeatureContext
@@ -29,21 +32,67 @@ private const val FORWARD_NOTE = "通过微信原生转发页发送，可多选�
 class SnsForwardFeature : Feature {
     override val spec: FeatureSpec = FeatureRegistry.find("fake_sns_forward")!!
 
+    private var context: FeatureContext? = null
+    private var chat: ChatMomentsForwardRuntime? = null
+
     override fun install(context: FeatureContext) {
+        this.context = context
         SnsFakeSupport.install(context)
         SnsForwardRuntime.install(context)
+        if (!context.isMainProcess) return
+        try {
+            context.hooks.shared("chat_host_cdn_capture") { shared ->
+                ChatHostCdn.installCapture(context.loader, shared)
+            }
+        } catch (_: Throwable) {
+        }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == spec.configKey || key == XSettings.KEY_CHAT_MOMENTS_FORWARD ||
+                    key == XSettings.KEY_SNS_FORWARD_MOMENT_ACTION || key == XConfig.KEY_ENABLED) {
+                Handler(Looper.getMainLooper()).post {
+                    if (context.hooks.isActive) onConfigChanged(spec.id, true)
+                }
+            }
+        }
+        context.preferences?.registerOnSharedPreferenceChangeListener(listener)
+        context.hooks.onRollback { context.preferences?.unregisterOnSharedPreferenceChangeListener(listener) }
+        val hooks = context.hooks.forFeature { _, _ ->
+            FeatureCapability.runtimeFailure(spec.id, "聊天转朋友圈入口未适配")
+        }
+        context.hooks.onRollback { hooks.rollback() }
+        try {
+            val runtime = ChatMomentsForwardRuntime(context.withHooks(hooks))
+            if (!runtime.install()) {
+                hooks.rollback()
+                return
+            }
+            hooks.complete()
+            chat = runtime
+            FeatureCapability.clearRuntime(spec.id, "聊天转朋友圈入口")
+        } catch (_: Throwable) {
+            hooks.rollback()
+            FeatureCapability.runtimeFailure(spec.id, "聊天转朋友圈入口未适配")
+        }
     }
 
     override fun onConfigChanged(featureId: String, enabled: Boolean) {
-        if (featureId == spec.id && !enabled) SnsForwardRuntime.cancelAll()
+        if (featureId != spec.id) return
+        val current = context ?: return
+        if (!FeatureSwitch.on(current.config, spec.configKey, spec.defaultEnabled) ||
+                !current.config.getBoolean(XSettings.KEY_SNS_FORWARD_MOMENT_ACTION,
+                        XSettings.DEFAULT_SNS_FORWARD_MOMENT_ACTION)) {
+            SnsForwardRuntime.cancelAll()
+        }
+        chat?.onConfigChanged()
     }
 }
 
-/** 仅非卡片动态可交给原生聊天转发页。 */
+/** 文字及媒体动态交给原生聊天转发页。 */
 internal fun forwardUsesNativeChat(
         destination: SnsFakeOverlay.ForwardTarget,
         snapshot: SnsSnapshot
-): Boolean = destination == SnsFakeOverlay.ForwardTarget.CHAT && !snapshot.isCard
+): Boolean = destination == SnsFakeOverlay.ForwardTarget.CHAT &&
+        (snapshot.isText || snapshot.isImage || snapshot.isVideo)
 
 /** 转发内容准备及微信原生页面交接。 */
 internal object SnsForwardRuntime {
@@ -76,7 +125,11 @@ internal object SnsForwardRuntime {
     }
 
     private fun enabled(): Boolean = try {
-        config?.let { FeatureSwitch.on(it, XConfig.KEY_FAKE_SNS_FORWARD, XConfig.DEFAULT_FAKE_SNS_FORWARD) } == true
+        config?.let {
+            FeatureSwitch.on(it, XConfig.KEY_FAKE_SNS_FORWARD, XConfig.DEFAULT_FAKE_SNS_FORWARD) &&
+                    it.getBoolean(XSettings.KEY_SNS_FORWARD_MOMENT_ACTION,
+                            XSettings.DEFAULT_SNS_FORWARD_MOMENT_ACTION)
+        } == true
     } catch (_: Throwable) { false }
 
     private fun valid(task: Task): Boolean = active === task && !task.canceled.get() && enabled() &&
@@ -92,13 +145,7 @@ internal object SnsForwardRuntime {
         if (snapshot == null) { toast(activity, "无法读取这条动态"); return }
         val isCard = snapshot.isCard
         val route = snapshot.cardRoute()
-        val reason = if (!isCard) {
-            access.unsupportedReason(snapshot)
-        } else if (route == SnsCardRoute.UNSUPPORTED) {
-            "该卡片暂不支持转发"
-        } else {
-            null
-        }
+        val reason = access.unsupportedReason(snapshot)
         val subtitle = reason ?: if (isCard) cardNote(route) else FORWARD_NOTE
         val linkCard = isCard && route == SnsCardRoute.LINK
         val previewText = if (isCard) snapshot.text.lines()
@@ -112,7 +159,7 @@ internal object SnsForwardRuntime {
                 hasText = if (linkCard) snapshot.caption.isNotBlank() else !isCard && snapshot.text.isNotBlank(),
                 hasMedia = if (linkCard) true else !isCard && snapshot.hasMedia, card = isCard
         )) { scope, destination ->
-            if (!enabled() || owner != SelfAccount.wxid(app)) return@showForward
+            if (reason != null || !enabled() || owner != SelfAccount.wxid(app)) return@showForward
             if (isCard) {
                 openCard(activity, access, snapshot, destination, scope)
                 return@showForward
@@ -139,14 +186,25 @@ internal object SnsForwardRuntime {
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val route = snapshot.cardRoute()
-        if (route == SnsCardRoute.UNSUPPORTED) {
-            toast(activity, "该卡片暂不支持转发")
+        if (route == SnsCardRoute.UNSUPPORTED || snapshot.unsupported) {
+            toast(activity, cardMissing(route))
             return
         }
+        val linkPlan = if (route == SnsCardRoute.LINK) SnsForwardPlan.linkCard(snapshot, scope, destination) else null
         if (destination == SnsFakeOverlay.ForwardTarget.MOMENTS) {
             val started = runCatching {
                 when (route) {
-                    SnsCardRoute.LINK -> access.startLinkCardEditor(activity, snapshot)
+                    SnsCardRoute.LINK -> {
+                        val link = requireNotNull(linkPlan)
+                        when (link.action) {
+                            SnsForwardPlan.LinkAction.TEXT_EDITOR -> {
+                                access.startEditor(activity, PreparedForward(link.snapshot.caption), link.snapshot.caption, false)
+                                true
+                            }
+                            SnsForwardPlan.LinkAction.CARD_EDITOR -> access.startLinkCardEditor(activity, link.snapshot)
+                            else -> false
+                        }
+                    }
                     SnsCardRoute.MUSIC -> access.startMusicCardEditor(activity, snapshot)
                     SnsCardRoute.FINDER -> access.startFinderCardEditor(activity, snapshot)
                     SnsCardRoute.UNSUPPORTED -> false
@@ -175,12 +233,13 @@ internal object SnsForwardRuntime {
                 SnsNativeForward.startLinkSelect(activity, extras, valid = { valid(task) }) { outcome ->
                     try {
                         if (valid(task) && outcome.confirmed) {
-                            val ok = when (scope) {
-                                SnsFakeOverlay.ForwardScope.TEXT ->
-                                    access.sendLinkText(snapshot, outcome.recipients)
-                                SnsFakeOverlay.ForwardScope.MEDIA ->
-                                    access.sendLinkCard(snapshot, outcome.recipients, withCaption = false)
-                                else -> access.sendLinkCard(snapshot, outcome.recipients)
+                            val link = requireNotNull(linkPlan)
+                            val ok = when (link.action) {
+                                SnsForwardPlan.LinkAction.SEND_TEXT ->
+                                    access.sendLinkText(link.snapshot, outcome.recipients)
+                                SnsForwardPlan.LinkAction.SEND_CARD ->
+                                    access.sendLinkCard(link.snapshot, outcome.recipients)
+                                else -> false
                             }
                             if (!ok) toast(activity, "链接发送失败")
                         }

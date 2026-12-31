@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 
 /** 菜单图标类别。 */
 enum class MenuIconKind {
-    REPEAT, EDIT, RESTORE, SHARE, DOWNLOAD, LIKE, COMMENT
+    REPEAT, EDIT, SHARE, DOWNLOAD, LIKE, COMMENT, AUDIO
 }
 
 /** 长按菜单自绘图标的公共画笔与尺寸。 */
@@ -103,22 +103,6 @@ private class EditIcon : MenuIcon() {
     }
 }
 
-/** 还原图标：回环箭头。 */
-private class RestoreIcon : MenuIcon() {
-    /** 绘制回环箭头。 */
-    override fun drawIcon(canvas: Canvas, cx: Float, cy: Float, size: Float, shape: Path) {
-        val radius = size * 0.30f
-        canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius,
-                -40f, 280f, false, stroke)
-        shape.reset()
-        shape.moveTo(cx - radius * 0.95f, cy - radius * 0.60f)
-        shape.lineTo(cx - radius * 0.35f, cy - radius * 0.72f)
-        shape.lineTo(cx - radius * 0.62f, cy - radius * 0.05f)
-        shape.close()
-        canvas.drawPath(shape, fill)
-    }
-}
-
 /** 转发图标：右向箭头。 */
 private class ShareIcon : MenuIcon() {
     /** 绘制箭头与尾部竖线。 */
@@ -181,6 +165,17 @@ private class CommentIcon : MenuIcon() {
     }
 }
 
+/** 音频图标：五段声波。 */
+private class AudioIcon : MenuIcon() {
+    override fun drawIcon(canvas: Canvas, cx: Float, cy: Float, size: Float, shape: Path) {
+        val heights = floatArrayOf(0.10f, 0.24f, 0.36f, 0.24f, 0.10f)
+        heights.forEachIndexed { index, height ->
+            val x = cx + (index - 2) * size * 0.16f
+            canvas.drawLine(x, cy - size * height, x, cy + size * height, stroke)
+        }
+    }
+}
+
 /** 长按菜单自绘图标与资源名兜底。 */
 object MenuIcons {
 
@@ -211,11 +206,11 @@ object MenuIcons {
     fun create(kind: MenuIconKind): Drawable = when (kind) {
         MenuIconKind.REPEAT -> RepeatIcon()
         MenuIconKind.EDIT -> EditIcon()
-        MenuIconKind.RESTORE -> RestoreIcon()
         MenuIconKind.SHARE -> ShareIcon()
         MenuIconKind.DOWNLOAD -> DownloadIcon()
         MenuIconKind.LIKE -> LikeIcon()
         MenuIconKind.COMMENT -> CommentIcon()
+        MenuIconKind.AUDIO -> AudioIcon()
     }
 
     /** 资源名找不到时生成对应自绘图标。 */

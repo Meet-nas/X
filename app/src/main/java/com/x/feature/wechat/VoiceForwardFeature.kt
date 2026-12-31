@@ -21,7 +21,7 @@ private const val TITLE_FORWARD = "转发"
 private const val TITLE_SAVE = "保存"
 private const val MSG_RETRANSMIT_UI = "com.tencent.mm.ui.transmit.MsgRetransmitUI"
 
-/** 语音转发保存：聊天长按菜单转发语音、保存为 MP3。 */
+/** 语音助手：聊天与收藏语音转发保存，以及模块助手音频转语音。 */
 class VoiceForwardFeature : Feature {
 
     /** 功能元数据。 */
@@ -29,6 +29,10 @@ class VoiceForwardFeature : Feature {
 
     /** 登记语音菜单动作。 */
     override fun install(context: FeatureContext) {
+        if (context.isMainProcess) {
+            ConvertRuntime.attachVoice(context)
+            AiChatSummaryEntry.installShared(context)
+        }
         val config = context.config
         val loader = context.loader
         ChatMenuHost.register(
@@ -65,7 +69,7 @@ class VoiceForwardFeature : Feature {
         // 收藏语音同一开关下的另一处入口，跟着本功能一起装配。
         FavoriteVoiceFeature().install(context)
         FeatureCapability.clearRuntime(spec.id, "语音")
-        XLog.d(TAG, "语音转发保存已接管聊天与收藏菜单")
+        XLog.d(TAG, "语音助手已接管聊天与收藏菜单")
     }
 
     private fun forward(view: View?, info: ChatBinding.MessageInfo?): Boolean {

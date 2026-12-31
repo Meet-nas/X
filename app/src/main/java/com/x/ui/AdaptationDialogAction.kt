@@ -1,5 +1,11 @@
 package com.x.ui
 
+import com.x.diagnostics.AdaptationIssue
+
+internal fun adaptationCheckIncomplete(issues: List<AdaptationIssue>): Boolean = issues.any {
+    !it.expected && (it.id == "initialization" || it.id.startsWith("environment_"))
+}
+
 /** 适配弹窗的当前动作。 */
 internal enum class AdaptationDialogAction { BACKGROUND, FINISHING, RESTART, DIAGNOSTICS, DONE }
 

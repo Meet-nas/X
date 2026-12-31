@@ -2,11 +2,32 @@ package com.x.feature.wechat
 
 import com.x.compat.PreparedForward
 import com.x.compat.PreparedImage
+import com.x.compat.SnsCardRoute
+import com.x.compat.SnsSnapshot
+import com.x.compat.cardRoute
+import com.x.ui.SnsFakeOverlay
 
 /** 交给微信原生转发页的内容与实况关联参数。 */
 internal object SnsForwardPlan {
     enum class Kind { TEXT, IMAGES, LIVE_PHOTO, VIDEO }
     data class Segment(val kind: Kind, val extras: Map<String, Any>)
+    enum class LinkAction { TEXT_EDITOR, CARD_EDITOR, SEND_TEXT, SEND_CARD }
+    data class LinkForward(val action: LinkAction, val snapshot: SnsSnapshot)
+
+    fun linkCard(
+            snapshot: SnsSnapshot,
+            scope: SnsFakeOverlay.ForwardScope,
+            destination: SnsFakeOverlay.ForwardTarget
+    ): LinkForward {
+        require(!snapshot.unsupported && snapshot.cardRoute() == SnsCardRoute.LINK) { "没有可转发的链接" }
+        val textOnly = scope == SnsFakeOverlay.ForwardScope.TEXT
+        val action = when (destination) {
+            SnsFakeOverlay.ForwardTarget.MOMENTS -> if (textOnly) LinkAction.TEXT_EDITOR else LinkAction.CARD_EDITOR
+            SnsFakeOverlay.ForwardTarget.CHAT -> if (textOnly) LinkAction.SEND_TEXT else LinkAction.SEND_CARD
+        }
+        val content = if (scope == SnsFakeOverlay.ForwardScope.MEDIA) snapshot.copy(caption = "") else snapshot
+        return LinkForward(action, content)
+    }
 
     fun create(text: String, prepared: PreparedForward): List<Segment> {
         require(prepared.images.isEmpty() || prepared.video.isBlank()) { "图片和视频不能混合转发" }

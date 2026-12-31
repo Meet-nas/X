@@ -44,16 +44,23 @@ internal data class SnsSnapshot(
         val appId: String = "",
         val appName: String = ""
 ) {
+    val isText: Boolean get() = type == TEXT
     val isLive: Boolean get() = type == LIVE_PHOTO || isImage && media.any { it.liveVideo != null }
     val isImage: Boolean get() = type == IMAGE || type == LIVE_PHOTO
     val isVideo: Boolean get() = type == VIDEO || type == VIDEO_ALT
-    val isCard: Boolean get() = !isImage && !isVideo
-    val hasCard: Boolean get() = isCard && type in CARD_TYPES && nativeContentObj != null
-    val unsupported: Boolean get() = isCard && !hasCard && text.isBlank() && link.isBlank() && coverUrl.isBlank()
+    val isCard: Boolean get() = type in CARD_TYPES
+    val hasCard: Boolean get() = isCard && nativeContentObj != null
+    val unsupported: Boolean get() = when {
+        isText -> text.isBlank()
+        isImage || isVideo -> media.isEmpty()
+        isCard -> !hasCard || cardRoute() == SnsCardRoute.UNSUPPORTED
+        else -> true
+    }
     val hasMedia: Boolean get() = (isImage || isVideo) && media.isNotEmpty()
 
     companion object {
         const val IMAGE = 1
+        const val TEXT = 2
         const val VIDEO = 5
         const val VIDEO_ALT = 15
         const val LIVE_PHOTO = 54
@@ -138,13 +145,16 @@ internal object SnsMomentMediaParser {
 private fun isMediaHttpUrl(value: String): Boolean =
         value.startsWith("https://", true) || value.startsWith("http://", true)
 
-/** 将 TimeLineObject 转为转发快照，媒体类型保持原样，其余类型降级为文本、链接与封面。 */
+/** 将 TimeLineObject 转为保留文字、媒体与原生卡片类型的转发快照。 */
 internal object SnsTimelineSnapshotParser {
     fun parse(timeline: Any): SnsSnapshot? {
         val contentObj = readField(timeline, field(timeline.javaClass, "ContentObj"))
         val type = intOf(contentObj?.let { readField(it, field(it.javaClass, "e")) }) ?: 0
         val desc = (readField(timeline, field(timeline.javaClass, "ContentDesc")) as? String)?.trim().orEmpty()
         val id = (readField(timeline, field(timeline.javaClass, "Id")) as? String)?.trim().orEmpty()
+        if (type == SnsSnapshot.TEXT) {
+            return desc.takeIf { it.isNotEmpty() }?.let { SnsSnapshot(id, it, type, emptyList(), caption = it) }
+        }
         val media = if (contentObj != null) {
             firstMediaCollection(contentObj).map { SnsMomentMediaParser.parse(it, type) }
         } else {
@@ -424,8 +434,7 @@ internal class SnsMomentAccess(
     fun unsupportedReason(snapshot: SnsSnapshot): String? = when {
         snapshot.isImage && snapshot.media.isEmpty() -> "未找到朋友圈图片"
         snapshot.isVideo && snapshot.media.isEmpty() -> "未找到朋友圈视频"
-        snapshot.isImage || snapshot.isVideo -> null
-        snapshot.hasCard -> null
+        snapshot.isCard && snapshot.cardRoute() == SnsCardRoute.UNSUPPORTED -> "该卡片暂不支持转发"
         snapshot.unsupported -> "这条动态没有可转发的内容"
         else -> null
     }
@@ -815,16 +824,27 @@ internal class SnsMomentAccess(
         }
         val paths = prepared.images.map { it.imagePath }
         if (paths.isEmpty()) throw IllegalStateException("没有可预览的图片")
-        if (prepared.images.any { it.isLivePhoto }) {
-            val items = buildMediaItems(prepared.images)
-            intent.putExtra("KSnsFrom", 14)
+        if (prepared.images.size == 1 && prepared.images[0].isLivePhoto) {
+            val image = prepared.images[0]
+            intent.putExtra("Ksnsupload_type", 0)
             intent.putExtra("KSnsPostManu", true)
-            intent.putExtra("KTouchCameraTime", (System.currentTimeMillis() / 1000L).toInt())
+            intent.putExtra("KTouchCameraTime", System.currentTimeMillis())
             intent.putExtra("KFilterId", 0)
             intent.putExtra("Kdescription", text)
-            intent.putExtra("Kis_take_photo", false)
+            intent.putExtra("sns_kemdia_path", image.imagePath)
+            intent.putExtra("sns_media_livephoto_video_path", image.liveVideoPath)
+            intent.putExtra("sns_media_livephoto_duration_ms", image.durationMs.toLong())
+            activity.startActivityForResult(intent, LIVE_PHOTO_REQUEST_CODE)
+            return
+        }
+        if (prepared.images.any { it.isLivePhoto }) {
+            val items = buildMediaItems(prepared.images)
+            intent.putExtra("Ksnsupload_type", 0)
+            intent.putExtra("KSnsPostManu", true)
+            intent.putExtra("KTouchCameraTime", System.currentTimeMillis())
+            intent.putExtra("KFilterId", 0)
+            intent.putExtra("Kdescription", text)
             intent.putStringArrayListExtra("sns_kemdia_path_list", ArrayList(paths))
-            intent.putStringArrayListExtra("sns_media_latlong_list", ArrayList())
             intent.putParcelableArrayListExtra("KMulti_Pic_Item_List", items)
             activity.startActivityForResult(intent, LIVE_PHOTO_REQUEST_CODE)
             return
@@ -1163,8 +1183,14 @@ internal class SnsMomentAccess(
 
     /** 链接卡片分享到朋友圈：以链接 widget 参数预填编辑器。 */
     fun startLinkCardEditor(activity: Activity, snapshot: SnsSnapshot): Boolean {
+        val intent = prepareLinkCardEditor(activity, snapshot) ?: return false
+        activity.startActivity(intent)
+        return true
+    }
+
+    fun prepareLinkCardEditor(activity: Activity, snapshot: SnsSnapshot): Intent? {
         val url = snapshot.contentUrl.ifBlank { snapshot.link }.trim()
-        if (!isHttpUrl(url)) return false
+        if (!isHttpUrl(url)) return null
         val intent = cardEditorIntent(activity)
         intent.putExtra("Ksnsupload_type", 1)
         intent.putExtra("Ksnsupload_link", url)
@@ -1180,15 +1206,20 @@ internal class SnsMomentAccess(
         intent.putExtra("ShareUrlOpen", url)
         intent.putExtra("ShareUrlOriginal", url)
         if (snapshot.caption.isNotBlank()) intent.putExtra("Kdescription", snapshot.caption)
-        activity.startActivity(intent)
-        return true
+        return intent
     }
 
     /** 视频号卡片分享到朋友圈：以宿主序列化的 finderFeed XML 预填编辑器。 */
     fun startFinderCardEditor(activity: Activity, snapshot: SnsSnapshot): Boolean {
-        val xml = serializeFinderFeed(snapshot) ?: return false
-        val content = snapshot.nativeContentObj ?: return false
-        val share = readField(content, field(content.javaClass, "o")) ?: return false
+        val intent = prepareFinderCardEditor(activity, snapshot) ?: return false
+        activity.startActivity(intent)
+        return true
+    }
+
+    fun prepareFinderCardEditor(activity: Activity, snapshot: SnsSnapshot): Intent? {
+        val xml = serializeFinderFeed(snapshot) ?: return null
+        val content = snapshot.nativeContentObj ?: return null
+        val share = readField(content, field(content.javaClass, "o")) ?: return null
         val type = when {
             xs4Int(share, 25) and 4 != 0 -> 38
             xs4Int(share, 31) == 2 -> 45
@@ -1207,8 +1238,7 @@ internal class SnsMomentAccess(
         intent.putExtra("need_result", true)
         intent.putExtra("sns_upload_is_show_dialog", true)
         if (snapshot.caption.isNotBlank()) intent.putExtra("Kdescription", snapshot.caption)
-        activity.startActivity(intent)
-        return true
+        return intent
     }
 
     private fun serializeFinderFeed(snapshot: SnsSnapshot): String? {
@@ -1232,11 +1262,17 @@ internal class SnsMomentAccess(
 
     /** 音乐卡片预填朋友圈编辑页，封面只引用远程地址。 */
     fun startMusicCardEditor(activity: Activity, snapshot: SnsSnapshot): Boolean {
+        val intent = prepareMusicCardEditor(activity, snapshot) ?: return false
+        activity.startActivity(intent)
+        return true
+    }
+
+    fun prepareMusicCardEditor(activity: Activity, snapshot: SnsSnapshot): Intent? {
         val url = snapshot.contentUrl.ifBlank { snapshot.link }.trim()
-        if (!isHttpUrl(url)) return false
+        if (!isHttpUrl(url)) return null
         val xs4 = musicShareObject(snapshot)
         val albumCoverUrl = xs4String(xs4, 16).ifBlank { snapshot.coverUrl }
-        val timeline = musicTimeline(url, xs4, snapshot, albumCoverUrl) ?: return false
+        val timeline = musicTimeline(url, xs4, snapshot, albumCoverUrl) ?: return null
         val shareXml = xs4?.let {
             runCatching { musicShareXml?.invoke(null, it) as? String }.getOrNull()
                     ?.takeIf { text -> text.contains("<musicShareItem>") }
@@ -1254,8 +1290,7 @@ internal class SnsMomentAccess(
         intent.putExtra("need_result", true)
         intent.putExtra("Ksnsupload_source", 1)
         if (snapshot.caption.isNotBlank()) intent.putExtra("Kdescription", snapshot.caption)
-        activity.startActivity(intent)
-        return true
+        return intent
     }
 
     private fun musicTimeline(url: String, xs4: Any?, snapshot: SnsSnapshot, albumCoverUrl: String): Bundle? {
@@ -1347,9 +1382,11 @@ internal class SnsMomentAccess(
                 java.lang.Long.TYPE, String::class.java, String::class.java, String::class.java
         ).apply { isAccessible = true }
         val items = ArrayList<Parcelable>(images.size)
-        for (image in images) {
+        val baseMediaId = System.currentTimeMillis()
+        for ((index, image) in images.withIndex()) {
+            val mediaId = baseMediaId + index
             val item: Any? = if (image.isLivePhoto) {
-                liveCtor.newInstance(0L, image.liveVideoPath, image.imagePath, MIME_IMAGE).also { live ->
+                liveCtor.newInstance(mediaId, image.liveVideoPath, image.imagePath, MIME_IMAGE).also { live ->
                     check(writeLabeledInt(live, "videoDuration=", image.durationMs) &&
                             writeLabeledInt(live, "videoWidth=", image.width) &&
                             writeLabeledInt(live, "videoHeight=", image.height) &&
@@ -1360,7 +1397,7 @@ internal class SnsMomentAccess(
                     }
                 }
             } else {
-                imageCtor.newInstance(0L, image.imagePath, image.imagePath, MIME_IMAGE)
+                imageCtor.newInstance(mediaId, image.imagePath, image.imagePath, MIME_IMAGE)
             }
             items.add(item as? Parcelable ?: throw IllegalStateException("构造朋友圈编辑项失败"))
         }

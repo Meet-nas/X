@@ -1,6 +1,9 @@
 package com.x.ui
 
+import com.x.diagnostics.AdaptationIssue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptationDialogActionTest {
@@ -22,6 +25,22 @@ class AdaptationDialogActionTest {
                         adaptationDialogAction(false, finishing, true, attention))
             }
         }
+    }
+
+    @Test fun incompleteChecksOfferDiagnosticsWithoutAffectedFeatures() {
+        for (id in listOf("initialization", "environment_0")) {
+            val issues = listOf(AdaptationIssue(id, "适配未完成", "查询失败"))
+            assertTrue(adaptationCheckIncomplete(issues))
+            assertEquals(AdaptationDialogAction.DIAGNOSTICS,
+                    adaptationDialogAction(false, true, false, adaptationCheckIncomplete(issues)))
+            assertFalse(adaptationCheckIncomplete(issues.map { it.copy(expected = true) }))
+        }
+    }
+
+    @Test fun optionalMissesDoNotBecomeIncompleteChecks() {
+        assertFalse(adaptationCheckIncomplete(listOf(
+                AdaptationIssue("optional", "可选能力缺失", "未命中", expected = true))))
+        assertFalse(adaptationCheckIncomplete(emptyList()))
     }
 
     @Test fun onlyAttentionWithoutRestartOffersDiagnostics() {

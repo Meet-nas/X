@@ -14,15 +14,16 @@ internal object AiResultOverlay {
         var pending: (() -> Unit)? = null
         var shortcutSwitches by mutableStateOf<List<AiShortcutSwitch>>(emptyList())
         var customSwitches by mutableStateOf<Set<String>>(emptySet())
+        var imageToEmojiSub by mutableStateOf(false)
+        var audioToVoiceSub by mutableStateOf(false)
     }
     private var current: Session? = null
     internal fun isShowing(): Boolean = current != null
 
-    fun show(activity: Activity, task: AiTask, talker: String, text: String?) = open(activity, task, talker, text)
-    fun showActions(activity: Activity, talker: String) = open(activity, null, talker, null)
+    fun showActions(activity: Activity, talker: String) = open(activity, null, talker)
 
-    private fun open(activity: Activity, task: AiTask?, talker: String, text: String?) {
-        current?.let { it.pending = { open(activity, task, talker, text) }; it.show = false; return }
+    private fun open(activity: Activity, task: AiTask?, talker: String) {
+        current?.let { it.pending = { open(activity, task, talker) }; it.show = false; return }
         if (activity.isFinishing || activity.isDestroyed) return
         val mount = OverlayMount.create(activity) ?: return
         val session = Session(mount)
@@ -45,6 +46,10 @@ internal object AiResultOverlay {
             XChoiceOverlay.Choice(spec.id, spec.label, spec.summary)
         }
         session.customSwitches = configPrefs.getStringSet("assistant_custom_switches", DEFAULT_CUSTOM_SWITCHES)?.toSet() ?: DEFAULT_CUSTOM_SWITCHES
+        session.imageToEmojiSub = configPrefs.getBoolean(com.x.config.XSettings.KEY_IMAGE_TO_EMOJI,
+                com.x.config.XSettings.DEFAULT_IMAGE_TO_EMOJI)
+        session.audioToVoiceSub = configPrefs.getBoolean(com.x.config.XSettings.KEY_AUDIO_TO_VOICE,
+                com.x.config.XSettings.DEFAULT_AUDIO_TO_VOICE)
         mount.attach()
         session.loading = service?.conversation(talker) { response ->
             if (current === session && session.show) response.onSuccess { session.conversation = it }
@@ -55,6 +60,10 @@ internal object AiResultOverlay {
             val scheduledEnabled = com.x.feature.wechat.ScheduledSendFeature.current()
                     ?.snapshot?.collectAsState()?.value?.enabled == true
             val info = session.conversation
+            val globalOn = configPrefs.getBoolean(com.x.config.XConfig.KEY_ENABLED, com.x.config.XConfig.DEFAULT_ENABLED)
+            fun masterOn(featureId: String, key: String, fallback: Boolean) = globalOn &&
+                    (session.shortcutSwitches.firstOrNull { it.id == featureId }?.checked
+                            ?: configPrefs.getBoolean(key, fallback))
             AiConversationDialog(show = session.show, initialTask = task,
                     conversation = info?.name ?: session.error.ifBlank {
                         when {
@@ -74,7 +83,7 @@ internal object AiResultOverlay {
                             AiCancellation {}
                         } else {
                             var stats: AiSummaryStats? = null
-                            service.generate(selectedTask, talker, text, range, customPrompt = customPrompt,
+                            service.generate(selectedTask, talker, null, range, customPrompt = customPrompt,
                                     progress = progress, stream = stream,
                                     statistics = { stats = it }) { response -> callback(response.map { AiSummaryResult(it, stats) }) }
                         }
@@ -102,7 +111,7 @@ internal object AiResultOverlay {
                             callback(Result.failure(IllegalStateException("AI 通道未就绪"))); AiCancellation {}
                         }
                     },
-                    conversationReady = info != null && (task == AiTask.READ || info.allowed),
+                    conversationReady = info != null && info.allowed,
                     talker = talker,
                     apiEnabled = apiEnabled,
                     scheduledEnabled = scheduledEnabled,
@@ -123,8 +132,12 @@ internal object AiResultOverlay {
                                 com.x.feature.FeatureRuntime.onFeatureToggled(spec.id, enabled)
                                 val diagnostics = com.x.data.XDataStore.preferences(
                                         activity.applicationContext, com.x.diagnostics.XDiagnostics.FILE_NAME)
-                                Thread({ runCatching { com.x.diagnostics.XDiagnostics.setEnabled(diagnostics, spec.id, enabled) } },
-                                        "X-Diag-toggle").start()
+                                Thread({
+                                    try {
+                                        com.x.diagnostics.XDiagnostics.setEnabled(diagnostics, spec.id, enabled)
+                                    } catch (_: Throwable) {
+                                    }
+                                }, "X-Diag-toggle").start()
                             } catch (error: Throwable) {
                                 com.x.core.XLog.w("X/AI", "功能开关切换失败：${error.message}")
                             }
@@ -149,6 +162,21 @@ internal object AiResultOverlay {
                             if (decor != null) decor.postDelayed(open, 150L) else open()
                         }
                         session.show = false
+                    },
+                    imageToEmojiSub = session.imageToEmojiSub,
+                    audioToVoiceSub = session.audioToVoiceSub,
+                    imageMasterOn = masterOn(com.x.feature.wechat.WeChatFeatures.EMOJI_SAVE.id,
+                            com.x.feature.wechat.WeChatFeatures.EMOJI_SAVE.configKey,
+                            com.x.feature.wechat.WeChatFeatures.EMOJI_SAVE.defaultEnabled),
+                    audioMasterOn = masterOn(com.x.feature.wechat.WeChatFeatures.VOICE_FORWARD.id,
+                            com.x.feature.wechat.WeChatFeatures.VOICE_FORWARD.configKey,
+                            com.x.feature.wechat.WeChatFeatures.VOICE_FORWARD.defaultEnabled),
+                    onToggleConvert = { key, enabled ->
+                        val prefKey = if (key == com.x.config.XSettings.KEY_IMAGE_TO_EMOJI)
+                            com.x.config.XSettings.KEY_IMAGE_TO_EMOJI else com.x.config.XSettings.KEY_AUDIO_TO_VOICE
+                        configPrefs.edit().putBoolean(prefKey, enabled).apply()
+                        if (prefKey == com.x.config.XSettings.KEY_IMAGE_TO_EMOJI) session.imageToEmojiSub = enabled
+                        else session.audioToVoiceSub = enabled
                     },
                     onDismiss = { session.loading?.cancel(); session.show = false }, onDismissFinished = {
                         if (current === session && !session.show) {

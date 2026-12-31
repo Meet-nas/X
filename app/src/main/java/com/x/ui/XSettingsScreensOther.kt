@@ -84,7 +84,7 @@ internal fun FakeLocationDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "关闭后立即恢复真实定位",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = enabled,
                     enabled = feature.switchEnabled,
@@ -97,7 +97,7 @@ internal fun FakeLocationDetailScreen(
                     icon = XIcons.Location,
                     summary = "关闭后小程序改用真实定位",
                     checked = appletEnabled,
-                    enabled = feature.switchEnabled && enabled,
+                    enabled = controlsEnabled,
                     onCheckedChange = { appletEnabled = it }
             )
         }
@@ -162,7 +162,7 @@ internal fun GameEmojiDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "关闭后恢复随机的骰子和猜拳结果",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = feature.enabled,
                     enabled = feature.switchEnabled,
@@ -271,7 +271,7 @@ internal fun FakeBalanceDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "关闭后退出页面重进即恢复真实余额",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = enabled,
                     enabled = available,
@@ -326,7 +326,7 @@ internal fun ExtLoginDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "关闭后不自动确认登录",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = feature.enabled,
                     enabled = feature.switchEnabled,
@@ -372,7 +372,7 @@ internal fun RedPacketDetailsDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "关闭后详情页恢复原样",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = feature.enabled,
                     enabled = feature.switchEnabled,
@@ -465,7 +465,7 @@ internal fun WeChatStepDetailScreen(
             XSwitchRow(
                     title = feature.title,
                     icon = feature.listIcon(),
-                    summary = "开启后可手动或自动增加步数",
+                    summary = feature.summary,
                     checked = feature.enabled,
                     enabled = feature.switchEnabled,
                     onCheckedChange = { onToggleFeature(feature.id, it) }

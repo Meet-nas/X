@@ -108,7 +108,7 @@ internal enum class ClearTarget(val title: String, val message: String, val conf
     ),
     AI_CACHE(
             "清除 AI 缓存",
-            "清除临时总结图片、待发送副本、接口下载与转码的媒体文件、收藏语音转存，并重置 AI 用量统计，正在查看的缓存图片可能需要重新生成。不会删除聊天、相册或接口配置。",
+            "清除临时总结图片、待发送副本与 AI 回复缓存，并重置 AI 用量统计，正在查看的缓存图片可能需要重新生成。不会删除聊天、相册或接口配置。",
             "清除"
     ),
     FAKE_LIKES(

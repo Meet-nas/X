@@ -15,12 +15,15 @@ private fun featureIcon(id: String, group: FeatureGroup): ImageVector = when (id
     "message_time", "qq_message_time" -> XIcons.Clock
     "repeat_message", "qq_repeat" -> XIcons.Repeat
     "voice_forward" -> XIcons.Audio
+    "video_to_voice" -> XIcons.Video
     "api_message" -> XIcons.Link
     "emoji_save" -> XIcons.Emoji
     "fake_voice_duration" -> XIcons.Stopwatch
     "edit_message" -> XIcons.Edit
     "call_media_limit" -> XIcons.Phone
     "block_typing_report" -> XIcons.TypingOff
+    "quick_mark_read" -> XIcons.MarkAllAsRead
+    "block_at_notification" -> XIcons.AdsOff
     "remove_forward_limit" -> XIcons.Forward
     "auto_original_image" -> XIcons.Image
     "remove_moments_ads" -> XIcons.Moments

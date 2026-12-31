@@ -4,10 +4,14 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import com.x.diagnostics.MemoryPreferences
+import java.io.File
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.Assert.*
 import org.junit.Test
 
 class AiStoreProviderTest {
+    @get:Rule val temporary = TemporaryFolder()
     private class TestCipher : AiCredentialCipher {
         override fun encrypt(value: String) = "sealed:$value"
         override fun decrypt(value: String): String {
@@ -16,7 +20,8 @@ class AiStoreProviderTest {
         }
     }
 
-    private class MemoryContext : ContextWrapper(null) {
+    private class MemoryContext(private val cache: File? = null) : ContextWrapper(null) {
+        override fun getCacheDir(): File = requireNotNull(cache)
         private val files = HashMap<String, MemoryPreferences>()
         override fun getApplicationContext(): Context = this
         override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
@@ -28,6 +33,32 @@ class AiStoreProviderTest {
 
     private fun store(context: Context = MemoryContext(), preferences: SharedPreferences = MemoryPreferences()) =
             AiStore(context, TestCipher(), preferences)
+
+    @Test fun `AI缓存统计手清只覆盖三个AI目录且不动媒体缓存`() {
+        val cache = temporary.newFolder("cache")
+        fun media(path: String, bytes: Int): File = File(cache, path).also {
+            requireNotNull(it.parentFile).mkdirs()
+            it.writeBytes(ByteArray(bytes))
+        }
+        media("x-summary-images/old", 13)
+        media("x-summary-send/pending", 7)
+        media("x-ai-replies/reply", 11)
+        val apiMedia = media("x-api-media/download", 17)
+        val voice = media("X_favorite_voice/voice", 19)
+        val video = media("x-video-to-voice/task/media", 23)
+        val sns = media("x_sns_forward/shared", 29)
+        val original = media("host-originals/video", 31)
+        val target = store(MemoryContext(cache))
+        assertEquals(31L, target.cacheBytes())
+        assertEquals(31L, target.clearCache())
+        assertEquals(0L, target.cacheBytes())
+        assertEquals(0L, target.clearCache())
+        assertTrue(apiMedia.exists())
+        assertTrue(voice.exists())
+        assertTrue(video.exists())
+        assertTrue(sns.exists())
+        assertTrue(original.exists())
+    }
 
     @Test
     fun `provider switching preserves independent capability routes and credentials`() {

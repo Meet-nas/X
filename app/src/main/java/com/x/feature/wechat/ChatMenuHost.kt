@@ -1,5 +1,7 @@
 package com.x.feature.wechat
 
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import com.x.core.Reflect
 import com.x.core.XLog
@@ -25,6 +27,7 @@ data class ChatMenuAction(
         val fallbackToFront: Boolean = false,
         /** 菜单里已有同名项时接管它的点击，不再追加新项。 */
         val reuseTitle: String? = null,
+        val enabled: () -> Boolean = { true },
         val accepts: (ChatBinding.MessageInfo?) -> Boolean = { true },
         val prepare: (View, Any?, ChatBinding.MessageInfo?) -> Boolean = { _, _, _ -> true },
         val proceedBeforeRun: Boolean = false,
@@ -38,6 +41,7 @@ object ChatMenuHost {
     val binding = ChatBinding()
 
     private val actions = LinkedHashMap<Int, ChatMenuAction>()
+    private val menus = ArrayList<WeakReference<Any>>()
     private val bindListeners = ArrayList<(View?, Int) -> Unit>()
     private val beforeBindListeners = ArrayList<(View?, Int) -> (() -> Unit)?>()
 
@@ -82,14 +86,31 @@ object ChatMenuHost {
 
     /** 登记菜单动作。 */
     fun register(context: FeatureContext, action: ChatMenuAction) {
-        val owned = action.copy(accepts = { context.hooks.isActive && action.accepts(it) },
+        val owned = action.copy(enabled = { context.hooks.isActive && action.enabled() },
+                accepts = { context.hooks.isActive && action.accepts(it) },
                 prepare = { view, message, info ->
                     context.hooks.isActive && action.prepare(view, message, info)
                 },
-                run = { view, message, info -> context.hooks.isActive && action.run(view, message, info) })
+                run = { view, message, info -> context.hooks.isActive && action.enabled() && action.run(view, message, info) })
         synchronized(actions) { actions[action.id] = owned }
         context.hooks.onRollback {
             synchronized(actions) { if (actions[action.id] === owned) actions.remove(action.id) }
+            removeAction(action.id)
+        }
+    }
+
+    /** 清理已持有菜单中的模块项。 */
+    fun removeAction(id: Int) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post { removeAction(id) }
+            return
+        }
+        synchronized(menus) {
+            menus.removeAll { reference ->
+                val menu = reference.get()
+                if (menu != null) MenuSupport.remove(menu, id)
+                menu == null
+            }
         }
     }
 
@@ -208,6 +229,10 @@ object ChatMenuHost {
                             val menu = MenuSupport.menuOf(args)
                             val view = MenuSupport.viewOf(args)
                             if (menu != null && view != null) {
+                                synchronized(menus) {
+                                    menus.removeAll { it.get() == null }
+                                    if (menus.none { it.get() === menu }) menus.add(WeakReference(menu))
+                                }
                                 // 菜单项只按这次长按的这条消息判定；取不到消息就不注入，
                                 // 否则会拿上一条长按的快照，把别的会话记录项也算进菜单。
                                 lastView = WeakReference(view)
@@ -219,7 +244,10 @@ object ChatMenuHost {
                                 val snapshot = synchronized(actions) { actions.values.toList() }
                                 synchronized(aliases) { aliases.clear() }
                                 for (action in snapshot) {
-                                    if (!FeatureSwitch.on(config, action.key, false)) continue
+                                    if (!FeatureSwitch.on(config, action.key, false) || !action.enabled()) {
+                                        MenuSupport.remove(menu, action.id)
+                                        continue
+                                    }
                                     if (!action.prepare(view, message, current)) continue
                                     if (!action.accepts(current)) continue
                                     val reused = action.reuseTitle?.let {
@@ -272,7 +300,7 @@ object ChatMenuHost {
                         val args = chain.getArgs()
                         val itemId = MenuSupport.itemId(args)
                         val action = actionOf(itemId)
-                        if (action == null || !FeatureSwitch.on(config, action.key, false)) {
+                        if (action == null || !FeatureSwitch.on(config, action.key, false) || !action.enabled()) {
                             chain.proceed()
                         } else {
                             val view = MenuSupport.viewOf(args) ?: lastView?.get()

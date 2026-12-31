@@ -153,26 +153,42 @@ object WeChatFeatures {
             configKey = "feature_repeat_message_enabled"
     )
 
-    /** 语音转发保存。 */
-    val VOICE_FORWARD = FeatureSpec(
-            id = "voice_forward",
-            label = "语音转发保存",
-            summary = "长按语音转发或保存为 MP3",
+    /** 视频转语音。 */
+    val VIDEO_TO_VOICE = FeatureSpec(
+            id = "video_to_voice",
+            label = "视频转语音",
+            summary = "提取视频声音并发送为语音",
             defaultEnabled = false,
             requiredTargets = listOf("chat_bind", "message_menu_create", "message_menu_click"),
-            optionalTargets = listOf("voice_info_remove", "voice_send_fail"),
+            optionalTargets = listOf("message_identity", "chat_video_path", "chat_video_path_msg", "chat_video_info",
+                    "chat_video_values", "chat_media_input", "voice_info_remove", "voice_send_fail"),
+            hostId = HOST_ID,
+            group = "CHAT",
+            configKey = "feature_video_to_voice_enabled"
+    )
+
+    /** 语音助手。 */
+    val VOICE_FORWARD = FeatureSpec(
+            id = "voice_forward",
+            label = "语音助手",
+            summary = "语音转发保存与音频转语音",
+            defaultEnabled = false,
+            requiredTargets = listOf("chat_bind", "message_menu_create", "message_menu_click"),
+            optionalTargets = listOf("voice_info_remove", "voice_send_fail", "voice_cdn_scene"),
             hostId = HOST_ID,
             group = "CHAT",
             configKey = "feature_voice_forward_enabled"
     )
 
-    /** 保存表情包。 */
+    /** 表情助手。 */
     val EMOJI_SAVE = FeatureSpec(
             id = "emoji_save",
-            label = "保存表情包",
-            summary = "长按表情保存为图片",
+            label = "表情助手",
+            summary = "表情保存与图片转表情",
             defaultEnabled = false,
             requiredTargets = listOf("chat_bind", "message_menu_create", "message_menu_click"),
+            optionalTargets = listOf("emoji_process_path", "emoji_type47_send", "emoji_mgr_from_service",
+                    "emoji_storage_mgr_singleton", "emoji_info_storage_get", "emoji_lookup_by_md5"),
             hostId = HOST_ID,
             group = "CHAT",
             configKey = "feature_emoji_save_enabled"
@@ -190,10 +206,10 @@ object WeChatFeatures {
             configKey = "feature_fake_voice_duration_enabled"
     )
 
-    /** 修改消息时间。 */
+    /** 修改消息。 */
     val EDIT_MESSAGE = FeatureSpec(
             id = "edit_message",
-            label = "修改消息时间",
+            label = "修改消息",
             summary = "长按改消息，可还原",
             defaultEnabled = false,
             requiredTargets = listOf("chat_bind", "message_menu_create", "message_menu_click",
@@ -396,7 +412,7 @@ object WeChatFeatures {
     val FAKE_SNS_FORWARD = FeatureSpec(
             id = "fake_sns_forward",
             label = "转发朋友圈",
-            summary = "长按动态转发到聊天或朋友圈",
+            summary = "聊天媒体与动态转发",
             defaultEnabled = false,
             requiredTargets = listOf("sns_menu_create", "sns_delete"),
             optionalTargets = listOf(
@@ -406,6 +422,12 @@ object WeChatFeatures {
                     "sns_video_thumb_path", "sns_media_file_path",
                     "sns_big_name", "sns_thumb_name", "sns_string_id", "sns_forward_done",
                     "sns_like_tuple",
+                    "chat_bind", "message_menu_create", "message_menu_click", "message_identity", "ai_chat_talker",
+                    "chat_image_path", "chat_image_storage", "chat_image_record", "chat_image_record_msg", "chat_image_record_svr", "chat_image_by_id",
+                    "chat_video_path", "chat_video_path_msg", "chat_video_info",
+                    "chat_image_download_service", "chat_image_download", "chat_image_convert", "chat_video_values", "chat_media_input",
+                    "chat_live_media_factory", "chat_live_download_exec",
+                    "chat_multi_menu_create", "chat_multi_menu_click", "chat_multi_exit", "chat_multi_selected", "chat_multi_toggle",
                     "sns_music_share_xml", "sns_appmsg_xml_serialize", "sns_finder_card_xml", "sns_finder_feed_xml"
             ),
             hostId = HOST_ID,
@@ -538,16 +560,46 @@ object WeChatFeatures {
             configKey = "feature_plus_menu_enabled"
     )
 
-    /** 自动原图。 */
+    /** 图片助手。 */
     val AUTO_ORIGINAL_IMAGE = FeatureSpec(
             id = "auto_original_image",
-            label = "自动原图",
-            summary = "发送或查看图片时优先使用原图",
+            label = "图片助手",
+            summary = "原图、实况、合并与看原图",
             defaultEnabled = false,
-            requiredTargets = listOf("gallery_send_page", "chat_gallery_send", "chat_gallery_resume"),
+            optionalTargets = listOf("gallery_send_page", "gallery_send_page_alt", "chat_gallery_send",
+                    "chat_gallery_resume", "chat_gallery_destroy", "gallery_media_group_bar_checked",
+                    "gallery_media_group_chrome_visibility"),
             hostId = HOST_ID,
             group = "CHAT",
             configKey = "feature_auto_original_image_enabled"
+    )
+
+    /** 一键已读。 */
+    val QUICK_MARK_READ = FeatureSpec(
+            id = "quick_mark_read",
+            label = "一键已读",
+            summary = "原生入口清空全部会话未读",
+            defaultEnabled = XConfig.DEFAULT_QUICK_MARK_READ,
+            optionalTargets = listOf("conversation_mark_read"),
+            hostId = HOST_ID,
+            group = "CHAT",
+            configKey = XConfig.KEY_QUICK_MARK_READ
+    )
+
+    /** 屏蔽群@通知。 */
+    val BLOCK_AT_NOTIFICATION = FeatureSpec(
+            id = "block_at_notification",
+            label = "屏蔽群@通知",
+            summary = "只拦系统通知，保留未读红标",
+            defaultEnabled = XConfig.DEFAULT_BLOCK_AT_NOTIFICATION,
+            requiredTargets = listOf("ai_message_insert", "message_identity"),
+            optionalTargets = listOf(
+                    "notification_deal_notify", "notification_light_push", "ai_message_mentions",
+                    "contact_by_username", "contact_dnd_check"
+            ),
+            hostId = HOST_ID,
+            group = "CHAT",
+            configKey = XConfig.KEY_BLOCK_AT_NOTIFICATION
     )
 
     /** 设置页入口。 */
@@ -637,8 +689,8 @@ object WeChatFeatures {
             PROFILE_ID, REAL_NAME_TAIL, GROUP_MEMBER_INVITER, GROUP_MEMBER_HISTORY,
             GROUP_ACTIVITY,
             FRIEND_CHECK,
-            MOMENTS_SOURCE, REPEAT_MESSAGE, EMOJI_SAVE, VOICE_FORWARD,
-            FAKE_VOICE_DURATION, EDIT_MESSAGE, CALL_MEDIA_LIMIT, TYPING_REPORT_BLOCK,
+            MOMENTS_SOURCE, REPEAT_MESSAGE, VOICE_FORWARD, AUTO_ORIGINAL_IMAGE, EMOJI_SAVE,
+            VIDEO_TO_VOICE, FAKE_VOICE_DURATION, EDIT_MESSAGE, CALL_MEDIA_LIMIT, TYPING_REPORT_BLOCK,
             REMOVE_FORWARD_LIMIT,
             REMOVE_MOMENTS_ADS, MINI_PROGRAM_SPLASH_ADS, MINI_PROGRAM_VIDEO_ADS,
             MINI_PROGRAM_EMBEDDED_ADS, ARTICLE_ADS, OFFICIAL_FEED_ADS,
@@ -650,8 +702,8 @@ object WeChatFeatures {
             WECHAT_STEP,
             FAKE_BALANCE, RED_PACKET_DETAILS, AUTO_RED_PACKET, AUTO_RECEIVE_TRANSFER,
             FAKE_SCAN_CAMERA, DISABLE_HOT_UPDATE,
-            AUTO_ORIGINAL_IMAGE,
-            PLUS_MENU, SETTINGS_ENTRY, AI_SUMMARY, AI_REPLY, API_MESSAGE, SCHEDULED_SEND
+            PLUS_MENU, SETTINGS_ENTRY, AI_SUMMARY, AI_REPLY, API_MESSAGE, SCHEDULED_SEND,
+            QUICK_MARK_READ, BLOCK_AT_NOTIFICATION
     )
 
     init {

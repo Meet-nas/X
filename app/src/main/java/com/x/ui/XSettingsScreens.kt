@@ -28,8 +28,6 @@ import com.x.ui.components.group
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-
-/** 需要确认保存的功能详情页。 */
 @Composable
 internal fun FeatureSettingsPage(
         scrollBehavior: ScrollBehavior, topInset: Dp, contentBottomPadding: Dp,
@@ -555,7 +553,7 @@ internal fun ThemeConfigScreen(
             XSwitchRow(
                     title = "悬浮底栏",
                     icon = XIcons.FloatingBar,
-                    summary = "使用图标下方带标题的悬浮玻璃底栏",
+                    summary = "使用图标加标题的玻璃底栏",
                     checked = navPrefs.floatingBar,
                     onCheckedChange = {
                         onNavPrefsChange(navPrefs.copy(floatingBar = it))

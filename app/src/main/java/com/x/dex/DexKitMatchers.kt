@@ -67,7 +67,7 @@ internal object DexKitMatchers {
         rule.paramTypes?.let { paramTypes(*it.map(::javaTypeName).toTypedArray()) }
         rule.returnType?.let { returnType(javaTypeName(it)) }
         rule.invokes.forEach { addInvoke(it) }
-        rule.usingFields.forEach { addUsingField(it) }
+        rule.usingFields.forEach { addUsingField(UsingFieldMatcher().type(javaTypeName(it))) }
         rule.methodShape?.let { allOf(listOf(shape(it))) }
         if (rule.anyOf.isNotEmpty()) anyOf(rule.anyOf.map { method(it) })
         if (rule.noneOf.isNotEmpty()) noneOf(rule.noneOf.map { method(it) })

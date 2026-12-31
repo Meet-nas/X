@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MessageSwipeTest {
-    @Test fun `仅启用复读不会自动打开任何方向`() {
+    @Test fun `方向子开关默认开启且随主开关与各自子开关控制`() {
         val flags = mutableMapOf(XConfig.KEY_ENABLED to true, XConfig.KEY_REPEAT_MESSAGE to true)
         val config = object : ConfigSource {
             override val origin = "test"
@@ -15,15 +15,19 @@ class MessageSwipeTest {
             override fun getString(key: String, default: String) = default
         }
         assertFalse(WeChatFeatures.REPEAT_MESSAGE.defaultEnabled)
-        assertFalse(SwipeAction.QUOTE.enabled(config))
-        assertFalse(SwipeAction.REPEAT.enabled(config))
-        flags[XSettings.KEY_SWIPE_QUOTE] = true
+        assertTrue(SwipeAction.QUOTE.defaultEnabled)
+        assertTrue(SwipeAction.REPEAT.defaultEnabled)
         assertTrue(SwipeAction.QUOTE.enabled(config))
+        assertTrue(SwipeAction.REPEAT.enabled(config))
+        flags[XSettings.KEY_SWIPE_QUOTE] = false
+        assertFalse(SwipeAction.QUOTE.enabled(config))
+        assertTrue(SwipeAction.REPEAT.enabled(config))
+        flags[XSettings.KEY_SWIPE_REPEAT] = false
+        assertFalse(SwipeAction.QUOTE.enabled(config))
         assertFalse(SwipeAction.REPEAT.enabled(config))
         flags[XSettings.KEY_SWIPE_REPEAT] = true
-        flags[XSettings.KEY_SWIPE_QUOTE] = false
-        assertTrue(SwipeAction.REPEAT.enabled(config))
         assertFalse(SwipeAction.QUOTE.enabled(config))
+        assertTrue(SwipeAction.REPEAT.enabled(config))
         flags[XConfig.KEY_REPEAT_MESSAGE] = false
         assertFalse(SwipeAction.REPEAT.enabled(config))
         flags[XConfig.KEY_REPEAT_MESSAGE] = true
@@ -31,43 +35,136 @@ class MessageSwipeTest {
         assertFalse(SwipeAction.REPEAT.enabled(config))
     }
 
-    @Test fun `左右滑手势单独启用且仅在松手达到阈值时触发`() {
-        val left = SwipeGesture(true, false)
-        assertFalse(left.move(-5f, 1f))
-        assertTrue(left.move(-18f, 2f))
-        assertEquals(SwipeAction.QUOTE, left.release(-72f, 4f))
-        assertFalse(SwipeGesture(true, false).move(92f, 5f))
-        assertFalse(SwipeGesture(false, true).move(-92f, 5f))
-        val right = SwipeGesture(false, true)
-        assertTrue(right.move(15f, 3f))
-        assertEquals(SwipeAction.REPEAT, right.release(80f, 10f))
-        assertNull(SwipeGesture(true, true).release(90f, 0f))
+    @Test fun `左右滑触发距离分别独立且未达线不触发`() {
+        assertFalse(SwipeGesture(true, false, 8f).move(-15f, 1f))
+        assertFalse(SwipeGesture(true, false, 8f).move(-20f, 14f))
+        val leftEarly = SwipeGesture(true, false, 8f)
+        assertTrue(leftEarly.move(-20f, 2f))
+        assertNull(leftEarly.release(-75f, 2f))
+        val left = SwipeGesture(true, false, 8f)
+        assertTrue(left.move(-20f, 2f))
+        assertEquals(SwipeAction.QUOTE, left.release(-SwipeGesture.QUOTE_TRIGGER, 2f))
+        assertFalse(SwipeGesture(true, false, 8f).move(15f, 2f))
+        assertFalse(SwipeGesture(false, true, 8f).move(-80f, 2f))
+        assertFalse(SwipeGesture(false, true, 8f).move(20f, 14f))
+        val rightEarly = SwipeGesture(false, true, 8f)
+        assertFalse(rightEarly.move(17f, 2f))
+        assertTrue(rightEarly.move(19f, 2f))
+        assertNull(rightEarly.release(109f, 3f))
+        val right = SwipeGesture(false, true, 8f)
+        assertTrue(right.move(19f, 2f))
+        assertEquals(SwipeAction.REPEAT, right.release(SwipeGesture.REPEAT_TRIGGER, 3f))
     }
 
-    @Test fun `滚动折返取消和滑回阈值内不会误发`() {
-        val scroll = SwipeGesture(true, true)
-        assertFalse(scroll.move(6f, 22f))
-        assertFalse(scroll.move(85f, 25f))
-        assertNull(scroll.release(86f, 25f))
-        for (end in listOf(50f to 2f, 90f to 40f, -90f to 0f)) {
-            val swipe = SwipeGesture(true, true)
-            swipe.move(85f, 0f)
-            assertNull(swipe.release(end.first, end.second))
-        }
-        val canceled = SwipeGesture(true, true)
-        canceled.move(85f, 0f)
+    @Test fun `纵向确认放弃交还原生滚动且临界帧不永久取消`() {
+        val scroll = SwipeGesture(true, true, 8f)
+        assertFalse(scroll.move(4f, 14f))
+        assertTrue(scroll.nativeScroll)
+        assertFalse(scroll.captured)
+        assertFalse(scroll.move(-90f, 20f))
+        assertNull(scroll.release(-90f, 40f))
+
+        val edge = SwipeGesture(true, true, 8f)
+        assertFalse(edge.move(14f, 13f))
+        assertFalse(edge.move(22f, 19f))
+        assertFalse(edge.canceled)
+        assertFalse(edge.nativeScroll)
+        assertFalse(edge.captured)
+        assertTrue(edge.move(30f, 6f))
+        assertEquals(SwipeAction.REPEAT, edge.release(115f, 6f))
+
+        val hold = SwipeGesture(true, true, 8f)
+        assertFalse(hold.move(-4f, 1f, longPressTimeout = true))
+        assertTrue(hold.nativeScroll)
+    }
+
+    @Test fun `竖滑起始弧线横漂未纵向占优时不锁定后续也不能误触发`() {
+        val arc = SwipeGesture(true, true, 8f)
+        assertFalse(arc.move(-15f, 10f))
+        assertFalse(arc.captured)
+        assertFalse(arc.nativeScroll)
+        assertFalse(arc.move(-18f, 16f))
+        assertFalse(arc.captured)
+        assertFalse(arc.move(-28f, 32f))
+        assertTrue(arc.nativeScroll)
+        assertFalse(arc.move(-95f, 36f))
+        assertFalse(arc.captured)
+        assertNull(arc.release(-95f, 36f))
+    }
+
+    @Test fun `锁定横滑后MOVE实时更新到位与回差且明显转竖滑取消不触发`() {
+        val drag = SwipeGesture(true, true, 8f)
+        assertTrue(drag.move(-24f, 2f))
+        assertFalse(drag.armed)
+        assertTrue(drag.move(-80f, 4f))
+        assertTrue(drag.armed)
+        assertFalse(drag.move(-76f, 90f))
+        assertTrue(drag.captured)
+        assertTrue(drag.canceled)
+        assertFalse(drag.armed)
+        assertFalse(drag.move(-95f, 95f))
+        assertNull(drag.release(-95f, 95f))
+
+        val curved = SwipeGesture(true, true, 8f)
+        assertTrue(curved.move(-24f, 2f))
+        assertTrue(curved.move(-80f, 30f))
+        assertTrue(curved.armed)
+        assertEquals(SwipeAction.QUOTE, curved.release(-82f, 32f))
+    }
+
+    @Test fun `初始抖动恢复后左滑触发与二十百分比回差`() {
+        val jitter = SwipeGesture(true, true, 8f)
+        assertFalse(jitter.move(10f, 8.5f))
+        assertFalse(jitter.canceled)
+        assertFalse(jitter.nativeScroll)
+        assertTrue(jitter.move(-80f, 10f))
+        assertEquals(SwipeAction.QUOTE, jitter.release(-80f, 10f))
+
+        val quote = SwipeGesture(true, true, 8f)
+        assertTrue(quote.move(-80f, 2f))
+        assertTrue(quote.armed)
+        assertTrue(quote.move(-62f, 2f))
+        assertTrue(quote.armed)
+        assertEquals(SwipeAction.QUOTE, quote.release(-62f, 2f))
+        val hysteresis = SwipeGesture(true, true, 8f)
+        hysteresis.move(-80f, 2f)
+        hysteresis.move(-60f, 2f)
+        assertFalse(hysteresis.armed)
+        assertNull(hysteresis.release(-60f, 2f))
+        hysteresis.move(-78f, 2f)
+        assertEquals(SwipeAction.QUOTE, hysteresis.release(-61f, 2f))
+    }
+
+    @Test fun `锁定后滑废回弹保持捕获直到松手且不触发`() {
+        val repeat = SwipeGesture(false, true, 8f)
+        assertTrue(repeat.move(120f, 0f))
+        assertTrue(repeat.armed)
+        assertTrue(repeat.move(60f, 0f))
+        assertFalse(repeat.armed)
+        assertTrue(repeat.captured)
+        assertFalse(repeat.canceled)
+        assertNull(repeat.release(70f, 0f))
+        assertFalse(repeat.nativeScroll)
+
+        val canceled = SwipeGesture(true, true, 8f)
+        assertTrue(canceled.move(-90f, 0f))
         canceled.cancel()
-        assertNull(canceled.release(90f, 0f))
+        assertTrue(canceled.captured)
+        assertNull(canceled.release(-120f, 0f))
     }
 
-    @Test fun dragStartsWithoutJumpAndSoftensAfterThreshold() {
-        assertEquals(0f, SwipeGesture.displacement(12f), 0f)
-        assertEquals(60f, SwipeGesture.displacement(72f), 0f)
+    @Test fun dragStartsWithoutJumpAndAlignsWithTrigger() {
+        val start = SwipeGesture.QUOTE_START
+        val trigger = SwipeGesture.QUOTE_TRIGGER
+        assertEquals(0f, SwipeGesture.displacement(0f, trigger, start), 0f)
+        assertEquals(0f, SwipeGesture.displacement(start, trigger, start), 0f)
+        assertEquals(trigger - start, SwipeGesture.displacement(trigger, trigger, start), 0f)
+        assertEquals(92f, SwipeGesture.displacement(110f, 110f, 18f), 0f)
         var last = 0f
-        for (dx in 13..500) {
-            val travel = SwipeGesture.displacement(dx.toFloat())
-            assertEquals(-travel, SwipeGesture.displacement(-dx.toFloat()), 0f)
-            assertTrue(travel > last && travel <= last + 1f && travel < 88f)
+        for (dx in 17..500) {
+            val travel = SwipeGesture.displacement(dx.toFloat(), trigger, start)
+            assertEquals(-travel, SwipeGesture.displacement(-dx.toFloat(), trigger, start), 0f)
+            assertTrue(travel > last && travel <= last + 1f && travel < trigger - start + 24f)
             last = travel
         }
     }

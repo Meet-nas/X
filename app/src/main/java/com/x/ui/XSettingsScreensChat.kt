@@ -9,7 +9,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.input.KeyboardType
 import com.x.config.XConfig
 import com.x.config.XSettings
+import com.x.feature.FeatureRuntime
 import com.x.feature.wechat.WeChatFeatures
+import com.x.feature.wechat.QuickMarkReadFeature
+import com.x.ui.components.XArrowRow
 import com.x.ui.components.XDropdownRow
 import com.x.ui.components.XPage
 import com.x.ui.components.XSwitchRow
@@ -42,7 +45,7 @@ internal fun AntiRevokeDetailScreen(
 ) {
     val available = feature.switchEnabled
     val hasSelfRecallOptions = feature.id == WeChatFeatures.ANTI_REVOKE.id
-    var antiRevoke by rememberSaveable { mutableStateOf(chat.antiRevokeEnabled) }
+    var enabled by rememberSaveable { mutableStateOf(feature.enabled) }
     var noticeEnabled by rememberSaveable { mutableStateOf(chat.noticeEnabled) }
     var selfCustomNotice by rememberSaveable { mutableStateOf(chat.selfCustomNoticeEnabled) }
     var showNativeNotice by rememberSaveable { mutableStateOf(chat.showNativeNoticeEnabled) }
@@ -50,25 +53,17 @@ internal fun AntiRevokeDetailScreen(
     var timeFormat by rememberSaveable { mutableStateOf(chat.noticeTimeFormat) }
 
     FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, save = {
-        if (antiRevoke != chat.antiRevokeEnabled) {
-            onToggleFeature(feature.id, antiRevoke)
+        if (enabled != feature.enabled) {
+            onToggleFeature(feature.id, enabled)
         }
         if (noticeEnabled != chat.noticeEnabled) {
             onUpdateFlag(XSettings.KEY_ANTI_REVOKE_NOTICE, noticeEnabled)
         }
-        if (hasSelfRecallOptions &&
-                selfCustomNotice != chat.selfCustomNoticeEnabled) {
-            onUpdateFlag(
-                    XSettings.KEY_ANTI_REVOKE_SELF_CUSTOM_NOTICE,
-                    selfCustomNotice
-            )
+        if (hasSelfRecallOptions && selfCustomNotice != chat.selfCustomNoticeEnabled) {
+            onUpdateFlag(XSettings.KEY_ANTI_REVOKE_SELF_CUSTOM_NOTICE, selfCustomNotice)
         }
-        if (hasSelfRecallOptions &&
-                showNativeNotice != chat.showNativeNoticeEnabled) {
-            onUpdateFlag(
-                    XSettings.KEY_ANTI_REVOKE_SHOW_NATIVE_NOTICE,
-                    showNativeNotice
-            )
+        if (hasSelfRecallOptions && showNativeNotice != chat.showNativeNoticeEnabled) {
+            onUpdateFlag(XSettings.KEY_ANTI_REVOKE_SHOW_NATIVE_NOTICE, showNativeNotice)
         }
         if (noticeText != chat.noticeText) {
             onUpdateText(XSettings.KEY_ANTI_REVOKE_NOTICE_TEXT, noticeText)
@@ -80,12 +75,12 @@ internal fun AntiRevokeDetailScreen(
         unavailableNotice(feature, "未找到拦截撤回接口。")
         group(title = "开关") {
             XSwitchRow(
-                    title = "防撤回",
+                    title = feature.title,
                     icon = feature.listIcon(),
-                    summary = "撤回的消息不删除，包括自己发的",
-                    checked = antiRevoke,
+                    summary = feature.summary,
+                    checked = enabled,
                     enabled = available,
-                    onCheckedChange = { antiRevoke = it }
+                    onCheckedChange = { enabled = it }
             )
         }
         group(title = "提示内容") {
@@ -94,7 +89,7 @@ internal fun AntiRevokeDetailScreen(
                     icon = XIcons.Messages,
                     summary = "只控制提示，消息仍保留",
                     checked = noticeEnabled,
-                    enabled = available && antiRevoke,
+                    enabled = available && enabled,
                     onCheckedChange = { noticeEnabled = it }
             )
             if (hasSelfRecallOptions) {
@@ -117,22 +112,10 @@ internal fun AntiRevokeDetailScreen(
                                 "显示原生及自定义提示"
                         ),
                         selectedIndex = selfRecallMode,
-                        enabled = available && antiRevoke,
+                        enabled = available && enabled,
                         onSelectedIndexChange = { index ->
-                            when (index) {
-                                0 -> {
-                                    selfCustomNotice = false
-                                    showNativeNotice = true
-                                }
-                                1 -> {
-                                    selfCustomNotice = true
-                                    showNativeNotice = false
-                                }
-                                2 -> {
-                                    selfCustomNotice = true
-                                    showNativeNotice = true
-                                }
-                            }
+                            selfCustomNotice = index != 0
+                            showNativeNotice = index != 1
                         }
                 )
             }
@@ -143,7 +126,7 @@ internal fun AntiRevokeDetailScreen(
                     value = noticeText,
                     variables = antiRevokeVariables,
                     placeholder = XSettings.DEFAULT_ANTI_REVOKE_NOTICE_TEXT,
-                    enabled = available && antiRevoke && noticeEnabled,
+                    enabled = available && enabled && noticeEnabled,
                     onValueChange = { noticeText = it }
             )
             XTextFieldRow(
@@ -152,7 +135,7 @@ internal fun AntiRevokeDetailScreen(
                     summary = "供发送时间与撤回时间两个变量使用",
                     value = timeFormat,
                     placeholder = XSettings.DEFAULT_ANTI_REVOKE_TIME_FORMAT,
-                    enabled = available && antiRevoke && noticeEnabled,
+                    enabled = available && enabled && noticeEnabled,
                     onValueChange = { timeFormat = it }
             )
         }
@@ -172,7 +155,7 @@ internal fun MessageTimeDetailScreen(
         onBack: () -> Unit
 ) {
     val available = feature.switchEnabled
-    var enabled by rememberSaveable { mutableStateOf(chat.messageTimeEnabled) }
+    var enabled by rememberSaveable { mutableStateOf(feature.enabled) }
     var position by rememberSaveable { mutableStateOf(if (chat.timePosition == "above") "above" else "below") }
     var pattern by rememberSaveable { mutableStateOf(chat.messageTimePattern) }
     var textColor by rememberSaveable { mutableStateOf(chat.messageTimeTextColor) }
@@ -184,8 +167,8 @@ internal fun MessageTimeDetailScreen(
     val layoutValid = valid(XSettings.KEY_MESSAGE_TIME_TEXT_SIZE, textSize) &&
             valid(XSettings.KEY_MESSAGE_TIME_MARGIN_H, marginH) && valid(XSettings.KEY_MESSAGE_TIME_MARGIN_V, marginV)
 
-    fun save() {
-        if (enabled != chat.messageTimeEnabled) {
+    FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, canSave = layoutValid, save = {
+        if (enabled != feature.enabled) {
             onToggleFeature(feature.id, enabled)
         }
         if (position != (if (chat.timePosition == "above") "above" else "below")) {
@@ -209,15 +192,13 @@ internal fun MessageTimeDetailScreen(
         if (layoutValid && marginV != chat.messageTimeMarginV) {
             onUpdateText(XSettings.KEY_MESSAGE_TIME_MARGIN_V, marginV)
         }
-    }
-
-    FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, canSave = !enabled || layoutValid, save = ::save) {
+    }) {
         unavailableNotice(feature, "未找到消息时间插入位置。")
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
                     icon = feature.listIcon(),
-                    summary = "随头像显示自定义时间",
+                    summary = feature.summary,
                     checked = enabled,
                     enabled = available,
                     onCheckedChange = { enabled = it }
@@ -317,15 +298,23 @@ internal fun EditMessageDetailScreen(
         unavailableNotice(feature, "未找到消息修改接口。")
         group(title = "开关") {
             XSwitchRow(
-                    title = "修改消息",
-                    summary = feature.listSummary(),
+                    title = feature.title,
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = master,
                     enabled = available,
                     onCheckedChange = { onToggleFeature(feature.id, it) }
             )
         }
-        group(title = "时间显示") {
+        group(title = "修改方式") {
+            XSwitchRow(
+                    title = "修改文字与时间",
+                    summary = "长按菜单修改文字时间",
+                    icon = XIcons.Edit,
+                    checked = chat.editMessageContent,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_EDIT_MESSAGE_CONTENT, it) }
+            )
             XSwitchRow(
                     title = "修改原生时间",
                     summary = "长按改原生时间显示，可还原",
@@ -353,11 +342,13 @@ internal fun RepeatMessageDetailScreen(
     XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "未找到聊天消息或长按菜单。")
         group(title = "开关") {
-            XSwitchRow(feature.title, "开启后，长按消息可选择「复读」", feature.listIcon(),
+            XSwitchRow(feature.title, feature.summary, feature.listIcon(),
                     feature.enabled, feature.switchEnabled) { onToggleFeature(feature.id, it) }
         }
-        group(title = "滑动手势") {
-            XSwitchRow("左滑引用", "向左滑动消息，松手后在输入框引用", XIcons.Messages,
+        group(title = "触发方式") {
+            XSwitchRow("长按复读", "长按消息菜单显示复读", XIcons.Repeat,
+                    chat.longPressRepeat, enabled) { onUpdateFlag(XSettings.KEY_LONG_PRESS_REPEAT, it) }
+            XSwitchRow("左滑引用", "左滑松手后引用该消息", XIcons.Messages,
                     chat.swipeQuote, enabled) { onUpdateFlag(XSettings.KEY_SWIPE_QUOTE, it) }
             XSwitchRow("右滑复读", "右滑消息直接发送到当前会话", XIcons.Repeat,
                     chat.swipeRepeat, enabled) { onUpdateFlag(XSettings.KEY_SWIPE_REPEAT, it) }
@@ -383,7 +374,7 @@ internal fun VoiceForwardDetailScreen(
         group(title = "开关") {
             XSwitchRow(
                     title = feature.title,
-                    summary = "聊天与收藏语音的转发保存入口",
+                    summary = feature.summary,
                     icon = feature.listIcon(),
                     checked = master,
                     enabled = available,
@@ -434,6 +425,18 @@ internal fun VoiceForwardDetailScreen(
                     }
             )
         }
+        group(title = "语音转换") {
+            XSwitchRow(
+                    title = "音频转语音",
+                    icon = XIcons.Audio,
+                    summary = "音频直接发为微信语音",
+                    checked = chat.audioToVoice,
+                    enabled = available && master,
+                    onCheckedChange = {
+                        onUpdateFlag(XSettings.KEY_AUDIO_TO_VOICE, it)
+                    }
+            )
+        }
         featureFooter(feature)
     }
 }
@@ -458,35 +461,23 @@ internal fun FakeVoiceDurationDetailScreen(
         it in XSettings.MIN_FAKE_VOICE_DURATION_MS..XSettings.MAX_FAKE_VOICE_DURATION_MS
     } == true
 
-    fun save() {
+    FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, canSave = durationValid, save = {
         if (enabled != feature.enabled) {
             onToggleFeature(feature.id, enabled)
         }
-        val normalized = duration.trim().let { raw ->
-            if (raw.isEmpty()) {
-                ""
-            } else {
-                raw.toIntOrNull()?.coerceIn(
-                        XSettings.MIN_FAKE_VOICE_DURATION_MS,
-                        XSettings.MAX_FAKE_VOICE_DURATION_MS
-                )?.toString() ?: XSettings.DEFAULT_FAKE_VOICE_DURATION_MS.toString()
-            }
-        }
-        if (normalized != chat.fakeVoiceDurationMs) {
-            onUpdateText(XSettings.KEY_FAKE_VOICE_DURATION_MS, normalized)
+        if (duration != chat.fakeVoiceDurationMs) {
+            onUpdateText(XSettings.KEY_FAKE_VOICE_DURATION_MS, duration)
         }
         if (applyForward != chat.fakeVoiceDurationApplyForward) {
             onUpdateFlag(XSettings.KEY_FAKE_VOICE_DURATION_APPLY_FORWARD, applyForward)
         }
-    }
-
-    FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, canSave = durationValid, save = ::save) {
+    }) {
         unavailableNotice(feature, "未找到录音时长设置位置。")
         group(title = "开关") {
             XSwitchRow(
-                    title = "伪造语音时长",
+                    title = feature.title,
                     icon = feature.listIcon(),
-                    summary = "只改气泡显示的时长，录音内容不变",
+                    summary = feature.summary,
                     checked = enabled,
                     enabled = available,
                     onCheckedChange = { enabled = it }
@@ -496,11 +487,7 @@ internal fun FakeVoiceDurationDetailScreen(
             XSwitchRow(
                     title = "复读和转发使用此时长",
                     icon = XIcons.Forward,
-                    summary = if (enabled) {
-                        "复读和转发同样显示该时长"
-                    } else {
-                        "先打开上方「伪造语音时长」开关"
-                    },
+                    summary = "复读和转发同样显示该时长",
                     checked = applyForward,
                     enabled = available && enabled,
                     onCheckedChange = { applyForward = it }
@@ -538,68 +525,56 @@ internal fun AutoOriginalImageDetailScreen(
         onUpdateFlag: (String, Boolean) -> Unit,
         scrollBehavior: ScrollBehavior,
         topInset: Dp,
-        contentBottomPadding: Dp,
-        onBack: () -> Unit
+        contentBottomPadding: Dp
 ) {
     val available = feature.switchEnabled
-    var enabled by rememberSaveable { mutableStateOf(feature.enabled) }
-    var send by rememberSaveable { mutableStateOf(chat.autoOriginalSend) }
-    var live by rememberSaveable { mutableStateOf(chat.autoOriginalLive) }
-    var view by rememberSaveable { mutableStateOf(chat.autoOriginalView) }
-
-    fun save() {
-        if (enabled != feature.enabled) {
-            onToggleFeature(feature.id, enabled)
-        }
-        if (send != chat.autoOriginalSend) {
-            onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_SEND, send)
-        }
-        if (live != chat.autoOriginalLive) {
-            onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_LIVE, live)
-        }
-        if (view != chat.autoOriginalView) {
-            onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_VIEW, view)
-        }
-    }
-
-    FeatureSettingsPage(scrollBehavior, topInset, contentBottomPadding, onBack, save = ::save) {
+    val master = feature.enabled
+    XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
         unavailableNotice(feature, "未找到相册或大图页面入口。")
         group(title = "开关") {
             XSwitchRow(
-                    title = "自动原图",
+                    title = feature.title,
                     icon = feature.listIcon(),
-                    summary = "发送图片与查看大图都按原图处理",
-                    checked = enabled,
+                    summary = feature.summary,
+                    checked = master,
                     enabled = available,
-                    onCheckedChange = { enabled = it }
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
             )
         }
         group(title = "发送") {
             XSwitchRow(
-                    title = "发送时自动勾选原图",
+                    title = "自动勾选原图",
                     icon = XIcons.Send,
-                    summary = if (enabled) "从聊天相册发图时默认勾上原图" else "先打开上方「自动原图」开关",
-                    checked = send,
-                    enabled = available && enabled,
-                    onCheckedChange = { send = it }
+                    summary = "聊天相册发图默认勾上原图",
+                    checked = chat.autoOriginalSend,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_SEND, it) }
             )
             XSwitchRow(
-                    title = "发送时自动勾选实况",
+                    title = "自动勾选实况照片",
                     icon = XIcons.Video,
-                    summary = if (enabled) "从聊天相册发图时默认勾上实况照片" else "先打开上方「自动原图」开关",
-                    checked = live,
-                    enabled = available && enabled,
-                    onCheckedChange = { live = it }
+                    summary = "聊天相册默认开启实况照片",
+                    checked = chat.autoOriginalLive,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_LIVE, it) }
+            )
+            XSwitchRow(
+                    title = "自动勾选合并发送",
+                    icon = XIcons.GridView,
+                    summary = "满 3 张可合并媒体时自动勾上",
+                    checked = chat.autoOriginalMerge,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_MERGE, it) }
             )
         }
         group(title = "查看") {
             XSwitchRow(
-                    title = "查看大图时自动查看原图",
+                    title = "自动查看原图",
                     icon = XIcons.Show,
-                    summary = if (enabled) "进聊天大图自动点一次原图按钮" else "先打开上方「自动原图」开关",
-                    checked = view,
-                    enabled = available && enabled,
-                    onCheckedChange = { view = it }
+                    summary = "进大图与翻页自动点查看原图",
+                    checked = chat.autoOriginalView,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_AUTO_ORIGINAL_VIEW, it) }
             )
         }
         featureFooter(feature)
@@ -622,15 +597,15 @@ internal fun SecMsgDetailScreen(
         unavailableNotice(feature, "未找到安全消息相关接口。")
         group(title = "开关") {
             XSwitchRow(
-                    title = "安全消息",
+                    title = feature.title,
                     icon = feature.listIcon(),
-                    summary = "发送与反安全消息总开关",
+                    summary = feature.summary,
                     checked = master,
                     enabled = available,
                     onCheckedChange = { onToggleFeature(feature.id, it) }
             )
         }
-        group(title = "子开关") {
+        group(title = "标记与菜单") {
             XSwitchRow(
                     title = "发送安全消息",
                     icon = XIcons.Send,
@@ -646,6 +621,163 @@ internal fun SecMsgDetailScreen(
                     checked = chat.secMsgAntiEnabled,
                     enabled = available && master,
                     onCheckedChange = { onUpdateFlag(XSettings.KEY_SEC_MSG_ANTI, it) }
+            )
+        }
+        featureFooter(feature)
+    }
+}
+
+@Composable
+internal fun QuickMarkReadDetailScreen(
+        feature: FeatureUi,
+        chat: ChatUi,
+        onToggleFeature: (String, Boolean) -> Unit,
+        onUpdateFlag: (String, Boolean) -> Unit,
+        scrollBehavior: ScrollBehavior,
+        topInset: Dp,
+        contentBottomPadding: Dp
+) {
+    val available = feature.switchEnabled
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
+        unavailableNotice(feature, "未找到原生会话已读接口。")
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    icon = feature.listIcon(),
+                    summary = feature.summary,
+                    checked = feature.enabled,
+                    enabled = available,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
+        group(title = "入口") {
+            XSwitchRow(
+                    title = "加号菜单入口",
+                    icon = XIcons.AddCircle,
+                    summary = "在加号菜单显示全部已读",
+                    checked = chat.quickMarkReadMenu,
+                    enabled = available && feature.enabled,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_QUICK_MARK_READ_MENU, it) }
+            )
+        }
+        group(title = "立即执行") {
+            XArrowRow(
+                    title = "立即全部已读",
+                    summary = "清理全部未读并移除系统通知",
+                    icon = XIcons.MarkAllAsRead,
+                    enabled = available && feature.enabled,
+                    onClick = {
+                        val runtime = FeatureRuntime.find(WeChatFeatures.QUICK_MARK_READ.id)
+                                as? QuickMarkReadFeature
+                        if (runtime != null) runtime.runNow()
+                        else android.widget.Toast.makeText(context, "一键已读尚未就绪", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+            )
+        }
+        featureFooter(feature)
+    }
+}
+
+@Composable
+internal fun BlockAtNotificationDetailScreen(
+        chat: ChatUi,
+        feature: FeatureUi,
+        onToggleFeature: (String, Boolean) -> Unit,
+        onUpdateFlag: (String, Boolean) -> Unit,
+        scrollBehavior: ScrollBehavior,
+        topInset: Dp,
+        contentBottomPadding: Dp
+) {
+    val available = feature.switchEnabled
+
+    XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
+        unavailableNotice(feature, "未找到群@通知派发接口。")
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    icon = feature.listIcon(),
+                    summary = feature.summary,
+                    checked = feature.enabled,
+                    enabled = available,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
+        group(title = "屏蔽范围") {
+            XSwitchRow(
+                    title = "屏蔽 @所有人",
+                    icon = XIcons.Notifications,
+                    summary = "拦截群公告与@所有人通知",
+                    checked = chat.blockAtAll,
+                    enabled = available && feature.enabled,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_BLOCK_AT_ALL_NOTIFY, it) }
+            )
+            XSwitchRow(
+                    title = "屏蔽免打扰群 @我",
+                    icon = XIcons.Shield,
+                    summary = "拦截免打扰群@我的提醒",
+                    checked = chat.blockAtMuteMe,
+                    enabled = available && feature.enabled,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_BLOCK_AT_MUTE_ME_NOTIFY, it) }
+            )
+            XSwitchRow(
+                    title = "屏蔽所有群 @我",
+                    icon = XIcons.AdsOff,
+                    summary = "所有群@我都拦，可能错过提醒",
+                    checked = chat.blockAtMe,
+                    enabled = available && feature.enabled,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_BLOCK_AT_ME_NOTIFY, it) }
+            )
+        }
+        featureFooter(feature)
+    }
+}
+
+@Composable
+internal fun EmojiSaveDetailScreen(
+        chat: ChatUi,
+        feature: FeatureUi,
+        onToggleFeature: (String, Boolean) -> Unit,
+        onUpdateFlag: (String, Boolean) -> Unit,
+        scrollBehavior: ScrollBehavior,
+        topInset: Dp,
+        contentBottomPadding: Dp
+) {
+    val available = feature.switchEnabled
+    val master = feature.enabled
+    XPage(scrollBehavior, topInset = topInset, contentBottomPadding = contentBottomPadding) {
+        unavailableNotice(feature, "未找到表情菜单接口。")
+        group(title = "开关") {
+            XSwitchRow(
+                    title = feature.title,
+                    summary = feature.summary,
+                    icon = feature.listIcon(),
+                    checked = master,
+                    enabled = available,
+                    onCheckedChange = { onToggleFeature(feature.id, it) }
+            )
+        }
+        group(title = "表情保存") {
+            XSwitchRow(
+                    title = "保存表情",
+                    icon = XIcons.Download,
+                    summary = "长按聊天表情保存图片",
+                    checked = chat.emojiSaveAction,
+                    enabled = available && master,
+                    onCheckedChange = { onUpdateFlag(XSettings.KEY_EMOJI_SAVE_ACTION, it) }
+            )
+        }
+        group(title = "图片转换") {
+            XSwitchRow(
+                    title = "图片转表情",
+                    icon = XIcons.Emoji,
+                    summary = "图片直接发为聊天表情",
+                    checked = chat.imageToEmoji,
+                    enabled = available && master,
+                    onCheckedChange = {
+                        onUpdateFlag(XSettings.KEY_IMAGE_TO_EMOJI, it)
+                    }
             )
         }
         featureFooter(feature)

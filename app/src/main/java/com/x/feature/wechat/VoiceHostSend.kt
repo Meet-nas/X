@@ -28,7 +28,7 @@ internal class VoiceHostSend(private val context: FeatureContext) {
 
     fun prepare(
             account: String, talker: String, source: String, prefix: String, length: Int,
-            fromFile: Boolean, enabled: () -> Boolean
+            fromFile: Boolean, useCdn: Boolean = false, enabled: () -> Boolean
     ): VoiceSendWork {
         check(account.isNotEmpty() && account == account()) { "语音账号已变化" }
         check(enabled()) { "语音发送已关闭" }
@@ -59,8 +59,12 @@ internal class VoiceHostSend(private val context: FeatureContext) {
         val queueClass = type(WeChatSymbols.QUEUE_IMPL)
         val queueGetter = method(type(WeChatSymbols.SEND_QUEUE), "e", queueClass, true)
         val submit = method(queueClass, "g", Boolean::class.javaPrimitiveType!!, false, sceneBase)
-        val sceneCtor = type(WeChatSymbols.VOICE_SCENE)
-                .getDeclaredConstructor(String::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        val sceneClass = if (useCdn) context.targetClass("voice_cdn_scene") ?: type(WeChatSymbols.VOICE_SCENE)
+                else type(WeChatSymbols.VOICE_SCENE)
+        check(sceneBase.isAssignableFrom(sceneClass)) { "语音场景类不可用" }
+        val sceneCtor = if (useCdn) sceneClass.getDeclaredConstructor(String::class.java, Boolean::class.javaPrimitiveType)
+                else sceneClass.getDeclaredConstructor(String::class.java, Int::class.javaPrimitiveType)
+        sceneCtor.isAccessible = true
         val newFile = method(fileClass, WeChatSymbols.VOICE_FILE_NEW, String::class.java, true,
                 String::class.java, String::class.java)
                 .invoke(null, account, prefix) as? String
@@ -104,7 +108,7 @@ internal class VoiceHostSend(private val context: FeatureContext) {
             override fun submit(): Boolean = onHost {
                 check(account == account() && enabled())
                 val queue = requireNotNull(queueGetter.invoke(null)) { "语音队列未就绪" }
-                val scene = sceneCtor.newInstance(newFile, 0)
+                val scene = if (useCdn) sceneCtor.newInstance(newFile, true) else sceneCtor.newInstance(newFile, 0)
                 submit.invoke(queue, scene) == true
             }
             override fun remove(): Boolean = onHost {

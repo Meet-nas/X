@@ -32,6 +32,34 @@ class PcmAudioTest {
         assertTrue(runCatching { PcmAudio(16000, 1).append(ByteArray(16000 * 60 * 2 + 2)) }.isFailure)
     }
 
+    @Test fun exactlySixtySecondsArePreservedAndExtraSampleIsRejected() {
+        val input = ByteArray(16000 * 60 * 2)
+        val audio = PcmAudio(16000, 1).apply { append(input) }
+        assertArrayEquals(input, audio.finish())
+        assertEquals(60_000, PcmAudio.duration(audio.finish()))
+        val failure = runCatching { audio.append(byteArrayOf(0, 0)) }.exceptionOrNull()
+        assertEquals("音轨超过 60 秒，暂不支持转换", failure?.message)
+    }
+
+    @Test fun upsamplingPreservesFinalSampleAndFinishIsRepeatable() {
+        val audio = PcmAudio(8000, 1).apply { append(byteArrayOf(0x34, 0x12)) }
+        val expected = byteArrayOf(0x34, 0x12, 0x34, 0x12)
+        assertArrayEquals(expected, audio.finish())
+        assertArrayEquals(expected, audio.finish())
+    }
+
+    @Test fun resamplingPreservesExactlySixtySecondsAtDifferentInputRates() {
+        for (rate in listOf(8000, 11025, 44100, 48000, 192000)) {
+            val audio = PcmAudio(rate, 1)
+            val second = ByteArray(rate * 2)
+            repeat(60) { audio.append(second) }
+            assertEquals("rate=$rate", 16000 * 60 * 2, audio.finish().size)
+            assertEquals("rate=$rate", 60_000, PcmAudio.duration(audio.finish()))
+            assertEquals("rate=$rate", "音轨超过 60 秒，暂不支持转换",
+                    runCatching { audio.append(byteArrayOf(0, 0)) }.exceptionOrNull()?.message)
+        }
+    }
+
     @Test fun silkFrameValidationRejectsTruncationAndRecognizesWechatHeader() {
         val good = byteArrayOf(2) + "#!SILK_V3".toByteArray() + byteArrayOf(3, 0, 7, 8, 9, 2, 0, 1, 2)
         assertEquals(2, SilkAudio.frames(good))
