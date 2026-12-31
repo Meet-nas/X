@@ -29,7 +29,7 @@ $compiler = @(
     (Find-Jar 'org.jetbrains.kotlinx\kotlinx-coroutines-core-jvm' '1.10.2'),
     (Find-Jar 'org.jetbrains.intellij.deps\trove4j' '1.0.20200330')
 )
-$aar = (Get-ChildItem -LiteralPath (Join-Path $cache 'org.luckypray\dexkit\2.3.0') -Recurse -Filter '*.aar' | Select-Object -First 1).FullName
+$aar = (Get-ChildItem -LiteralPath (Join-Path $cache 'org.luckypray\dexkit\2.3.1') -Recurse -Filter '*.aar' | Select-Object -First 1).FullName
 $aarDir = Join-Path $output 'dexkit-aar'
 if (-not (Test-Path $aarDir)) { [System.IO.Compression.ZipFile]::ExtractToDirectory($aar, $aarDir) }
 $moduleJar = Join-Path $root 'app\build\intermediates\compile_app_classes_jar\debug\bundleDebugClassesToCompileJar\classes.jar'

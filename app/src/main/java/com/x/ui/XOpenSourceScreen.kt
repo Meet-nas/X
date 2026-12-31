@@ -80,7 +80,7 @@ private val openSourceProjects = listOf(
                 "LGPL-3.0 / Apache-2.0",
                 "LuckyPray",
                 "用于查询 DEX 和定位目标。核心库采用 LGPL-3.0，其余部分采用 Apache-2.0。",
-                "https://github.com/LuckyPray/DexKit/tree/2.3.0"
+                "https://github.com/LuckyPray/DexKit/tree/2.3.1"
         ),
         OpenSourceProject(
                 "开发工具",

@@ -1,7 +1,7 @@
-DexKit 2.3.0 (org.luckypray:dexkit:2.3.0)
+DexKit 2.3.1 (org.luckypray:dexkit:2.3.1)
 Copyright (C) 2022 LuckyPray
-https://github.com/LuckyPray/DexKit/tree/2.3.0
-https://github.com/LuckyPray/DexKit/archive/c9cd12a14b75409bebd2f73e4dfc5ff575df3eb8.zip
+https://github.com/LuckyPray/DexKit/tree/2.3.1
+https://github.com/LuckyPray/DexKit/archive/57701b7fb0c1d2c20e71c0e8d93ffadac393f145.zip
 
 The module uses DexKit's native library libdexkit.so.
 DexKit Core is distributed under the GNU Lesser General Public License v3.
