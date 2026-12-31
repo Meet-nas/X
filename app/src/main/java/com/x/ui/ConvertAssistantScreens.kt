@@ -61,9 +61,8 @@ private const val IMAGE_PICK_CODE = 0x58435401
 private const val AUDIO_PICK_CODE = 0x58435402
 private const val IMAGE_SAVE_CODE = 0x58435403
 
-/** 结果与转换子步骤页同步给弹窗固定底栏的动作与提示状态。 */
+/** 结果与转换子步骤页同步给弹窗固定底栏的动作状态。 */
 internal class ResultFooterState {
-    var message by mutableStateOf("")
     var enabled by mutableStateOf(true)
     var primaryText by mutableStateOf("发送")
     var primaryEnabled by mutableStateOf(false)
@@ -78,7 +77,6 @@ internal class ResultFooterState {
     var onSingleAction: () -> Unit by mutableStateOf({})
 
     fun reset() {
-        message = ""
         enabled = true
         primaryText = "发送"
         primaryEnabled = false
@@ -94,10 +92,9 @@ internal class ResultFooterState {
     }
 }
 
-/** 固定底栏统一先渲染提示文字，再渲染单按钮或返回/次要动作/主操作组合。 */
+/** 固定底栏统一渲染单按钮或返回/次要动作/主操作组合。 */
 @Composable
 internal fun ResultFooterBar(state: ResultFooterState, onCloseOverride: (() -> Unit)? = null) {
-    if (state.message.isNotBlank()) AiSupportingText(state.message)
     val single = state.singleActionText
     if (single != null) {
         XDialogSingleAction(single, enabled = state.singleActionEnabled, onClick = state.onSingleAction)
@@ -294,11 +291,11 @@ internal fun ImageToEmojiConvertContent(
             else -> "静态图片转 PNG 保透明，最长边缩到 1024px 内；点图片可放大预览"
         }, modifier = Modifier.padding(horizontal = 16.dp))
     }
+    AiSupportingText(message, Modifier.padding(horizontal = 16.dp))
     if (busy) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         XProgressCard(operation.label.ifBlank { "正在保存图片" })
     }
     SideEffect {
-        footer.message = message
         footer.enabled = !busy
         footer.primaryText = "发送表情"
         footer.primaryEnabled = !busy && pickedUri != null
@@ -459,13 +456,13 @@ internal fun AudioToVoiceConvertContent(
                 (if (info.useCdn) " · CDN 整段发送" else "") + info.previewHint?.let { " · $it" }.orEmpty(),
                 modifier = Modifier.padding(horizontal = 16.dp))
     }
+    AiSupportingText(message, Modifier.padding(horizontal = 16.dp))
     if (busy) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         XProgressCard(stage.ifBlank { operation.label },
                 description = if (operation.label == "正在转换音频") "整段转换音频，超过 60 秒仍可完整发送。" else "正在提交到当前会话。",
                 progress = if (operation.label == "正在转换音频") progress else null)
     }
     SideEffect {
-        footer.message = message
         footer.enabled = !busy
         footer.primaryText = "发送语音"
         footer.primaryEnabled = !busy && info != null && session?.sendBlocked != true

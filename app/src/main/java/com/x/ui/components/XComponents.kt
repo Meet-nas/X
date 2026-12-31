@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -845,14 +846,11 @@ internal fun XDialogSingleAction(text: String, enabled: Boolean = true, onClick:
 @Composable
 internal fun XDialogSummary(text: String, emptyText: String? = null) {
     val shown = text.ifBlank { emptyText ?: return }
-    Text(
-            text = shown,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().heightIn(max = 96.dp)
-    )
+    SelectionContainer {
+        Text(text = shown, style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.fillMaxWidth())
+    }
 }
 
 @Composable

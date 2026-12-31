@@ -15,6 +15,15 @@ internal data class ChangelogItem(
 
 internal val changelogEntries = listOf(
         ChangelogEntry(
+                version = "2.8.1",
+                title = "接口与滑动修复",
+                summary = "修复接口调用与消息斜滑卡死。",
+                changes = listOf(
+                        ChangelogItem("接口调用", "修复手动切换接口仍请求默认接口的问题，失败时报错标注接口名称并支持全文换行复制。"),
+                        ChangelogItem("消息滑动修复", "修复左滑引用与右滑复读斜向滑动时消息偏移卡住的问题，松手后消息正常回落。")
+                )
+        ),
+        ChangelogEntry(
                 version = "2.8.0",
                 title = "聊天互动与分组",
                 summary = "新增一键已读、屏蔽群@与转换面板。",

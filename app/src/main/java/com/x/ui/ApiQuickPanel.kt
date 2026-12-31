@@ -63,7 +63,8 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
                            onFinish: () -> Unit,
                            backRequest: Int = 0,
                            initial: Pair<List<ApiProfile>, String>? = null,
-                           onLoaded: (Pair<List<ApiProfile>, String>) -> Unit = {}) {
+                           onLoaded: (Pair<List<ApiProfile>, String>) -> Unit = {},
+                           onSelectedChange: (String) -> Unit = {}) {
     val context = LocalContext.current
     val dialogs = remember { XUiDialogs() }
     val service = remember { ApiMediaRuntime.current }
@@ -138,14 +139,19 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
     }
 
     fun generate() {
-        val selected = profile ?: return
+        val currentId = profileId
+        val selected = profiles.firstOrNull { it.enabled && it.id == currentId } ?: run {
+            message = "请选择要调用的接口"; return
+        }
+        val currentInputs = inputs.toMap()
         val channel = service ?: run { message = "接口通道未就绪"; return }
-        runCatching { ApiRequest.build(selected, inputs) }.exceptionOrNull()?.let {
-            message = it.message ?: "请检查请求参数"; return
+        runCatching { ApiRequest.build(selected, currentInputs) }.exceptionOrNull()?.let {
+            message = "接口「${selected.name}」：${it.message ?: "请检查请求参数"}"; return
         }
         audio = null
         step = ApiQuickStep.GENERATING; stage = "正在连接接口"; fraction = 0.02f; message = ""
-        operation.start("正在请求接口", { done -> channel.download(owner, selected, inputs, { value ->
+        com.x.core.XLog.i("X/Api", "手动调用接口「${selected.name}」，参数=${currentInputs.keys}")
+        operation.start("正在请求接口", { done -> channel.download(owner, selected, currentInputs, { value ->
             if (step == ApiQuickStep.GENERATING) { stage = value.text; value.fraction?.let { fraction = it } }
         }, done) }) { response ->
             response.onSuccess { value ->
@@ -290,7 +296,7 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
             } else profile?.let { selected ->
                 XArrowRow("接口", value = selected.name, icon = XIcons.Link, enabled = enabled && !busy) {
                     dialogs.choose("选择接口", usable.map { XChoiceOverlay.Choice(it.id, it.name, it.method.title) }, profileId) { id ->
-                        if (id != profileId) { reset(); profileId = id; inputs = emptyMap() }
+                        if (id != profileId) { reset(); profileId = id; inputs = emptyMap(); onSelectedChange(id) }
                     }
                 }
                 ApiInvocationFields(selected, inputs, dialogs, enabled && !busy) { id, value -> inputs = inputs + (id to value) }
@@ -358,9 +364,9 @@ internal fun ApiQuickPanel(talker: String, enabled: Boolean,
                 if (operation.busy && step == ApiQuickStep.RESULT) XProgressCard(operation.label)
             }
         }
+        AiSupportingText(message, Modifier.padding(horizontal = 16.dp))
     }
     SideEffect {
-        footer.message = message
         footer.closeText = "返回"
         footer.onClose = ::handleBack
         footer.secondaryText = null

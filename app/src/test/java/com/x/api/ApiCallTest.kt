@@ -118,4 +118,26 @@ class ApiCallTest {
             assertFalse(text.file.readText().contains("secret-123"))
         } finally { server.stop(0); directory.deleteRecursively() }
     }
+
+    @Test fun httpErrorReasonSurvivesUrlMasking() {
+        val server = server()
+        server.createContext("/fail") { exchange ->
+            val body = ("{\"ok\":false,\"error\":{\"code\":\"RESOLVE_FAILED\",\"message\":" +
+                    "\"短链解析失败：原始链接 https://v.douyin.com/abc，HTTP 404，最终地址 https://www.douyin.com/404\"}}").toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(400, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        val directory = Files.createTempDirectory("x-api-err-").toFile()
+        server.start()
+        try {
+            val error = runCatching {
+                ApiCall().result(ApiProfile(name = "测试解析", address = server.url("/fail")), emptyMap(), directory)
+            }.exceptionOrNull()
+            val message = error?.message.orEmpty()
+            assertTrue(message.startsWith("接口「测试解析」：接口请求失败（HTTP 400）"))
+            assertTrue(message.contains("短链解析失败"))
+            assertTrue(message.contains("HTTP 404"))
+        } finally { server.stop(0); directory.deleteRecursively() }
+    }
 }

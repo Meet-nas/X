@@ -72,7 +72,7 @@ X 是一个运行在 LSPosed 框架下的宿主增强模块，作用域为微信
 
 | 项目 | 值 |
 | --- | --- |
-| 源码版本 | <Badge text="2.8.0" type="tip" /> `versionCode 280` |
+| 源码版本 | <Badge text="2.8.1" type="tip" /> `versionCode 281` |
 | 规则版本 | 微信 `136` · QQ `16` |
 | 支持范围 | 微信 52 项 · QQ 6 项（共 58 项） |
 | 安装包 | [Releases](https://github.com/Wliky/X/releases) |

@@ -70,9 +70,11 @@ internal class ApiCall : AiCancellation {
             received.delete()
             check()
             if (error is CancellationException) throw error
-            if (error is java.net.SocketTimeoutException) error("接口响应超时，请稍后重试")
-            if (error is IllegalArgumentException || error is IllegalStateException) throw IllegalStateException(safe(error.message.orEmpty(), profile), error)
-            throw IllegalStateException("接口请求失败（${error.javaClass.simpleName}）")
+            if (error is java.net.SocketTimeoutException) error("接口「${profile.name}」响应超时，请稍后重试")
+            val detail = if (error is IllegalArgumentException || error is IllegalStateException)
+                safe(error.message.orEmpty(), profile) else "接口请求失败（${error.javaClass.simpleName}）"
+            com.x.core.XLog.w("X/Api", "接口「${profile.name}」调用失败：$detail")
+            throw IllegalStateException("接口「${profile.name}」：$detail", error)
         }
     }
 
@@ -585,7 +587,7 @@ internal class ApiCall : AiCancellation {
             }
         } else null
         val raw = value ?: if (text.startsWith("<")) "" else text
-        return raw.replace(Regex("\\s+"), " ").take(120)
+        return raw.replace(Regex("\\s+"), " ").take(200)
     }
     /** 用密钥对应的固定值替换文字里的敏感内容。 */
     private fun maskSecrets(profile: ApiProfile, text: String): String {
@@ -595,7 +597,8 @@ internal class ApiCall : AiCancellation {
     }
 
     private fun safe(message: String, profile: ApiProfile): String {
-        val masked = maskSecrets(profile, com.x.core.SecretMask.mask(message.replace(Regex("https?://\\S+"), "[接口地址]")))
+        val compact = message.replace(Regex("https?://([A-Za-z0-9._-]+)[^\\s，。；、：）)\\]]*")) { "链接(${it.groupValues[1]})" }
+        val masked = maskSecrets(profile, com.x.core.SecretMask.mask(compact))
         return masked.replace(Regex("[\\r\\n\\t]"), " ").take(240)
     }
 

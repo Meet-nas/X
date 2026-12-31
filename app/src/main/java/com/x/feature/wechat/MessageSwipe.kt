@@ -140,9 +140,8 @@ internal class MessageSwipe(private val context: FeatureContext) {
                        val gesture: SwipeGesture) {
         val list = WeakReference(parent)
         val row = WeakReference(view)
-        val pointerId = event.getPointerId(0)
-        val x = event.getX(0)
-        val y = event.getY(0)
+        val rawX = event.rawX
+        val rawY = event.rawY
         val origin = view.translationX
         val density = view.resources.displayMetrics.density
         var ready = false
@@ -150,7 +149,6 @@ internal class MessageSwipe(private val context: FeatureContext) {
         private var released = false
 
         fun reset(animated: Boolean = false) {
-            list.get()?.requestDisallowInterceptTouchEvent(false)
             list.get()?.parent?.requestDisallowInterceptTouchEvent(false)
             if (!gesture.captured || released) return
             released = true
@@ -183,27 +181,31 @@ internal class MessageSwipe(private val context: FeatureContext) {
         var installed = 0
         for (name in listOf("androidx.recyclerview.widget.RecyclerView", "android.support.v7.widget.RecyclerView")) {
             val type = Reflect.classOf(name, context.loader) ?: continue
-            val method = Reflect.methodUp(type, "dispatchTouchEvent", MotionEvent::class.java)
-            if (method == null) {
-                XLog.w("X/Swipe", "未找到列表触摸分发入口：$name")
-                continue
+            var pairInstalled = true
+            for (methodName in listOf("onInterceptTouchEvent", "onTouchEvent")) {
+                val method = Reflect.methodUp(type, methodName, MotionEvent::class.java)
+                if (method == null || method.declaringClass != type) {
+                    pairInstalled = false
+                    break
+                }
+                val fromIntercept = methodName == "onInterceptTouchEvent"
+                val handler = XposedInterface.Hooker { chain ->
+                    val list = chain.getThisObject() as? ViewGroup
+                    val event = chain.getArgs().firstOrNull() as? MotionEvent
+                    val consumed = list != null && type.isInstance(list) && event != null &&
+                            runCatching { handleTouch(list, event, fromIntercept) }.getOrElse {
+                                clear(animated = true)
+                                XLog.w("X/Swipe", "手势已取消：${XLog.errorType(it)}")
+                                false
+                            }
+                    if (consumed) true else chain.proceed()
+                }
+                if (context.hooks.optionalHook(method, handler, "x.repeat.$methodName.$name") == null) {
+                    pairInstalled = false
+                    break
+                }
             }
-            val handler = XposedInterface.Hooker { chain ->
-                val list = chain.getThisObject() as? ViewGroup
-                val event = chain.getArgs().firstOrNull() as? MotionEvent
-                val consumed = list != null && type.isInstance(list) && event != null &&
-                        runCatching { dispatch(list, event) }.getOrElse {
-                            clear(animated = true)
-                            XLog.w("X/Swipe", "手势已取消：${XLog.errorType(it)}")
-                            false
-                        }
-                if (consumed) true else chain.proceed()
-            }
-            if (context.hooks.optionalHook(method, handler, "x.repeat.dispatch.$name") != null) {
-                installed++
-            } else {
-                XLog.w("X/Swipe", "列表触摸钩子安装失败：$name")
-            }
+            if (pairInstalled) installed++ else XLog.w("X/Swipe", "列表触摸钩子安装失败：$name")
         }
         if (installed == 0) {
             FeatureCapability.runtimeFailure(WeChatFeatures.REPEAT_MESSAGE.id, "滑动触摸钩子未安装")
@@ -242,59 +244,78 @@ internal class MessageSwipe(private val context: FeatureContext) {
         }
     }
 
-    private fun dispatch(list: ViewGroup, event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            begin(list, event)
+    /** 拦截阶段只负责锁定横滑，终态统一交给 onTouchEvent 收尾，保证原生嵌套滚动与取消分发完整执行。 */
+    private fun handleTouch(list: ViewGroup, event: MotionEvent, fromIntercept: Boolean): Boolean {
+        val masked = event.actionMasked
+        if (masked == MotionEvent.ACTION_DOWN) {
+            if (fromIntercept || active?.list?.get() !== list) begin(list, event)
             return false
         }
         val drag = active?.takeIf { it.list.get() === list } ?: return false
+        if (fromIntercept) {
+            if (masked != MotionEvent.ACTION_MOVE) return drag.gesture.captured
+            return handleMove(list, drag, event)
+        }
+        return when (masked) {
+            MotionEvent.ACTION_MOVE -> handleMove(list, drag, event)
+            MotionEvent.ACTION_UP -> {
+                val gesture = drag.gesture
+                val dx = (event.rawX - drag.rawX) / drag.density
+                val dy = (event.rawY - drag.rawY) / drag.density
+                val action = if (gesture.captured && !gesture.canceled && !gesture.nativeScroll)
+                    gesture.release(dx, dy) else null
+                val row = drag.row.get()
+                clear(animated = gesture.captured)
+                if (action != null && row != null && row.parent === list) {
+                    if (!drag.ready) hapticTick(row)
+                    perform(row, drag.info, action)
+                }
+                false
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
+                clear(animated = drag.gesture.captured)
+                false
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                drag.gesture.cancel()
+                drag.ready = false
+                drag.reset(animated = true)
+                false
+            }
+            else -> false
+        }
+    }
+
+    private fun handleMove(list: ViewGroup, drag: Drag, event: MotionEvent): Boolean {
         val gesture = drag.gesture
         val row = drag.row.get()
-        val masked = event.actionMasked
-        val index = event.findPointerIndex(drag.pointerId)
-        if (masked == MotionEvent.ACTION_CANCEL || masked == MotionEvent.ACTION_OUTSIDE ||
-                row == null || row.parent !== list || index < 0) {
-            val consume = gesture.captured
-            clear(animated = consume && row?.parent === list)
-            return consume
-        }
-        if (gesture.nativeScroll) {
-            if (masked == MotionEvent.ACTION_UP) clear()
+        if (gesture.nativeScroll || row == null || row.parent !== list) {
+            clear(animated = gesture.captured)
             return false
         }
-        if (event.pointerCount != 1 || masked == MotionEvent.ACTION_POINTER_DOWN ||
-                masked == MotionEvent.ACTION_POINTER_UP) {
+        if (event.pointerCount != 1 || !SwipeAction.QUOTE.enabled(config) && !SwipeAction.REPEAT.enabled(config)) {
             gesture.cancel()
-            if (gesture.captured) drag.reset(animated = true) else clear()
+            drag.ready = false
+            drag.reset(animated = true)
             return gesture.captured
         }
-        val dx = (event.getX(index) - drag.x) / drag.density
-        val dy = (event.getY(index) - drag.y) / drag.density
-        if (masked == MotionEvent.ACTION_UP) {
-            val action = if (gesture.captured && !gesture.canceled) gesture.release(dx, dy) else null
-            val consume = gesture.captured
-            clear(animated = consume)
-            if (action != null) {
-                if (!drag.ready) hapticTick(row)
-                perform(row, drag.info, action)
-            }
-            return consume
-        }
-        if (masked != MotionEvent.ACTION_MOVE) return gesture.captured
+        val dx = (event.rawX - drag.rawX) / drag.density
+        val dy = (event.rawY - drag.rawY) / drag.density
         val wasCaptured = gesture.captured
         val timeout = !wasCaptured && event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()
         gesture.move(dx, dy, timeout)
-        if (gesture.nativeScroll) return false
+        if (gesture.nativeScroll) {
+            clear()
+            return false
+        }
         if (gesture.canceled) {
             drag.ready = false
             drag.reset(animated = true)
-            return true
+            return gesture.captured
         }
         if (!wasCaptured && gesture.captured) {
-            list.requestDisallowInterceptTouchEvent(true)
             list.parent?.requestDisallowInterceptTouchEvent(true)
             row.cancelLongPress()
-            cancelRowTouch(row, event)
         }
         if (gesture.captured) {
             val travelDx = if (gesture.direction == SwipeAction.QUOTE) minOf(dx, 0f) else maxOf(dx, 0f)
@@ -309,19 +330,6 @@ internal class MessageSwipe(private val context: FeatureContext) {
 
     private fun hapticTick(row: View) {
         row.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
-    }
-
-    private fun cancelRowTouch(row: View, event: MotionEvent) {
-        try {
-            val cancel = MotionEvent.obtain(event)
-            try {
-                cancel.action = MotionEvent.ACTION_CANCEL
-                row.dispatchTouchEvent(cancel)
-            } finally {
-                cancel.recycle()
-            }
-        } catch (_: Throwable) {
-        }
     }
 
     private fun perform(row: View, start: ChatBinding.MessageInfo, action: SwipeAction) {

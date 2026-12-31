@@ -310,10 +310,6 @@ internal fun AiConversationDialog(
     }, summary = if (step == AiDialogStep.SCHEDULE) scheduleChrome.summary else conversation,
             onDismissRequest = { dismissByGesture() }, onDismissFinished = onDismissFinished) {
         val actions: @Composable ColumnScope.() -> Unit = {
-            if (message.isNotBlank() && step in listOf(AiDialogStep.RANGE, AiDialogStep.DATE,
-                        AiDialogStep.RESULT, AiDialogStep.SENT, AiDialogStep.UNKNOWN)) {
-                AiSupportingText(message)
-            }
             when (step) {
                 AiDialogStep.ACTIONS -> if (clearReplyContext == null) {
                     XDialogSingleAction("完成", enabled = !operation.busy, onClick = ::close)
@@ -381,6 +377,7 @@ internal fun AiConversationDialog(
                     if (output == AiResultStyle.IMAGE) image?.let { AiReportImagePreview(it, Modifier.weight(1f, fill = false)) }
                     else document?.let { AiSummaryContent(it, Modifier.weight(1f, fill = false)) }
                 }
+                AiSupportingText(message, Modifier.padding(horizontal = 16.dp))
                 actions()
             }
         } else XDialogForm(contentSpacing = if (step == AiDialogStep.RANGE) 8.dp else 12.dp,
@@ -502,7 +499,8 @@ internal fun AiConversationDialog(
                 AiDialogStep.API -> ApiQuickPanel(talker = talker, enabled = apiEnabled,
                         onClose = { step = AiDialogStep.ACTIONS; message = "" },
                         footer = apiFooter, onFinish = ::close, backRequest = apiBackRequest,
-                        initial = apiSnapshot, onLoaded = { apiSnapshot = it })
+                        initial = apiSnapshot, onLoaded = { apiSnapshot = it },
+                        onSelectedChange = { id -> apiSnapshot = apiSnapshot?.let { snapshot -> snapshot.first to id } })
                 AiDialogStep.RANGE -> {
                     Column(Modifier.fillMaxWidth()) {
                         XFieldLabel("统计方式")
@@ -550,8 +548,11 @@ internal fun AiConversationDialog(
                     AiSupportingText(message); generatedRange?.let { AiSupportingText(it.label()) }
                 }
                 AiDialogStep.RESULT -> AiSummaryPreview(result)
-                AiDialogStep.SENT, AiDialogStep.UNKNOWN, AiDialogStep.SCHEDULE -> Unit
+                AiDialogStep.SENT, AiDialogStep.UNKNOWN -> AiSupportingText(message, Modifier.padding(horizontal = 16.dp))
+                AiDialogStep.SCHEDULE -> Unit
             }
+            if (message.isNotBlank() && step in listOf(AiDialogStep.RANGE, AiDialogStep.DATE))
+                AiSupportingText(message, Modifier.padding(horizontal = 16.dp))
         }
     }
     dialogs.Render()

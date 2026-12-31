@@ -9,6 +9,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -238,9 +239,11 @@ internal fun ColumnScope.AssistantPages(
                         }
                     }
                     assistantPageNotices(page, replyFailure, message).forEach { notice ->
-                        Text(notice, modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 12.dp).padding(bottom = 12.dp),
-                                style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface)
+                        SelectionContainer {
+                            Text(notice, modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                                    style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface)
+                        }
                     }
                     if (progress != null) Box(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                         XProgressCard(progress)

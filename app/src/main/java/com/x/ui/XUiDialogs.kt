@@ -1,6 +1,7 @@
 package com.x.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -76,11 +77,13 @@ internal class XUiDialogs {
     }
 }
 
-/** AI界面的完整辅助说明。 */
+/** AI界面的辅助说明，完整换行并支持长按复制。 */
 @Composable
 internal fun AiSupportingText(value: String, modifier: Modifier = Modifier) {
-    if (value.isNotBlank()) Text(value, modifier = modifier.fillMaxWidth(), style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    if (value.isNotBlank()) SelectionContainer {
+        Text(value, modifier = modifier.fillMaxWidth(), style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    }
 }
 
 /** 页面异步操作的取消与迟到回调隔离。 */

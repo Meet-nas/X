@@ -181,7 +181,6 @@ internal object VideoToVoiceOverlay {
                 onDismissRequest = { if (session.step != Step.SENDING) session.close() },
                 onDismissFinished = { finish(session) }) {
             XDialogForm(contentSpacing = 12.dp, actionsSpacing = 12.dp, actions = {
-                if (session.message.isNotBlank()) AiSupportingText(session.message)
                 when (session.step) {
                     Step.EDIT -> XDialogActions(if (session.message.isBlank()) "转换" else "重试转换",
                             onPrimary = session::convert, onClose = session::close, closeText = "关闭",
@@ -206,6 +205,7 @@ internal object VideoToVoiceOverlay {
                         "${"%.1f".format(it.duration / 1000.0)} 秒 · 仅发送至原会话"
                     }.orEmpty(), icon = XIcons.Audio)
                 }
+                if (session.message.isNotBlank()) AiSupportingText(session.message)
             }
         }
     }

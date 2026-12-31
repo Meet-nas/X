@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -84,7 +85,9 @@ internal fun XEditorDialog(
             }
             if (description.isNotBlank()) XDialogHint(description)
             supportingText(input.text.toString())?.let { XDialogHint(it) }
-            if (error.isNotEmpty()) XDialogHint(error, color = MiuixTheme.colorScheme.error)
+            if (error.isNotEmpty()) SelectionContainer {
+                XDialogHint(error, color = MiuixTheme.colorScheme.error)
+            }
         }
     }
 }
