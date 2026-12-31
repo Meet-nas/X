@@ -162,7 +162,7 @@ class ChatMomentsForwardPlanTest {
 
     @Test fun `真实计划失败日志不携带正文会话与消息身份`() {
         val lines = mutableListOf<String>()
-        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, lines::add)
+        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, { _, line -> lines.add(line) })
         val messages = listOf(message(987654321, content = "私密正文", talker = "wxid_private"),
                 message(987654322, 34, "私密路径/storage/video.mp4", "wxid_private"))
         trace.count(messages.size)
@@ -249,7 +249,7 @@ class ChatMomentsForwardPlanTest {
                 Triple("<msg><img><live>text</live></img></msg>", Detail.IMAGE_LIVE_TEXT, liveMessage))
         for ((xml, detail, expectedMessage) in cases) {
             val lines = mutableListOf<String>()
-            val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, lines::add)
+            val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, { _, line -> lines.add(line) })
             trace.at(ChatForwardTrace.Stage.COMBINE)
             val error = runCatching {
                 ChatMomentsForwardPlan.create(listOf(message(9), message(1, 3, xml), message(3, 3)))
@@ -284,7 +284,7 @@ class ChatMomentsForwardPlanTest {
 
     @Test fun `多图仍首个失败整组终止且不新增trace事件或泄露结构键值`() {
         val lines = mutableListOf<String>()
-        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, lines::add)
+        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, { _, line -> lines.add(line) })
         trace.at(ChatForwardTrace.Stage.COMBINE)
         val messages = listOf(message(1, 3, "<msg><img/></msg>"),
                 message(987654321, 3, "<msg><img><live private_marker=\"/storage/private wxid_private\"/></img></msg>", "friend"),

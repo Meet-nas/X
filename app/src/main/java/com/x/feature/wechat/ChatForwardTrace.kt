@@ -1,12 +1,15 @@
 package com.x.feature.wechat
 
+import android.util.Log
 import com.x.core.XLog
 import java.util.UUID
 
-/** 匿名转圈任务的阶段与枚举诊断。 */
+/** 匿名转圈任务的阶段与枚举诊断；正常轨迹记信息级，媒体异常与失败终态记警告级。 */
 internal class ChatForwardTrace(
         val entry: Entry,
-        private val sink: (String) -> Unit = { XLog.w("X/ChatForward", it) },
+        private val sink: (Int, String) -> Unit = { priority, line ->
+            if (priority >= Log.WARN) XLog.w(TAG, line) else XLog.i(TAG, line)
+        },
         private val clock: () -> Long = System::nanoTime
 ) {
     enum class Entry { SINGLE, MULTI, VIDEO_TO_VOICE }
@@ -68,7 +71,7 @@ internal class ChatForwardTrace(
         if (terminal) return
         terminal = true
         val detail = detailOf(error)?.let { " detail=$it" }.orEmpty()
-        write(reasonOf(error, fallback), " terminal=FAIL error=${errorType(error)}$detail")
+        write(reasonOf(error, fallback), " terminal=FAIL error=${errorType(error)}$detail", Log.WARN)
     }
 
     @Synchronized fun done() {
@@ -91,7 +94,7 @@ internal class ChatForwardTrace(
         if (mediaEvents.size >= MAX_EVENTS || !mediaEvents.add(key)) return
         val error = cause?.let { " error=${errorType(it)}" }.orEmpty()
         val diagnostic = detail?.let { " detail=$it" }.orEmpty()
-        write(Reason.MEDIA, " media=$safeKind type=$type failure=$failure$error$diagnostic")
+        write(Reason.MEDIA, " media=$safeKind type=$type failure=$failure$error$diagnostic", Log.WARN)
     }
 
     private fun errorType(error: Throwable): ErrorType = when (error.cause ?: error) {
@@ -106,15 +109,16 @@ internal class ChatForwardTrace(
         else -> ErrorType.OTHER
     }
 
-    private fun write(reason: Reason, details: String = "") {
+    private fun write(reason: Reason, details: String = "", priority: Int = Log.INFO) {
         val elapsed = ((clock() - started).coerceAtLeast(0L) / 1_000_000L)
         val counts = types.entries.joinToString(",", prefix = "[", postfix = "]") { "${it.key}:${it.value}" }
         try {
-            sink("sample=$sample entry=$entry stage=$stage reason=$reason count=$amount types=$counts elapsedMs=$elapsed$details")
+            sink(priority, "sample=$sample entry=$entry stage=$stage reason=$reason count=$amount types=$counts elapsedMs=$elapsed$details")
         } catch (_: Throwable) { }
     }
 
     companion object {
+        private const val TAG = "X/ChatForward"
         private const val MAX_EVENTS = 8
         private const val MAX_PROBES = 8
 

@@ -200,7 +200,7 @@ class ChatMultiSelectBridgeTest {
         order.invalidate(ChatForwardTrace.Reason.IDENTITY)
         order.observe(listOf(1), listOf(1, 2))
         val lines = mutableListOf<String>()
-        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, lines::add)
+        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, { _, line -> lines.add(line) })
         trace.at(ChatForwardTrace.Stage.SELECT)
         val error = runCatching { order.freeze(listOf(1, 2)) }.exceptionOrNull()!!
         trace.failure(error)
@@ -223,7 +223,7 @@ class ChatMultiSelectBridgeTest {
 
     @Test fun `读取失败在原样本终态一次不退出也不泄露异常文案`() {
         val lines = mutableListOf<String>()
-        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, lines::add)
+        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, { _, line -> lines.add(line) })
         trace.at(ChatForwardTrace.Stage.SELECT)
         var exits = 0
         val info = message(1)
@@ -244,7 +244,7 @@ class ChatMultiSelectBridgeTest {
 
     @Test fun `轮询上下文异常不写日志直到读取才报告安全枚举`() {
         val lines = mutableListOf<String>()
-        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, lines::add)
+        val trace = ChatForwardTrace(ChatForwardTrace.Entry.MULTI, { _, line -> lines.add(line) })
         val selection = ChatMultiSelectBridge.Selection(listOf(key(message(1))), { error("私密会话") },
                 { listOf(message(1)) }, {}, trace)
         repeat(250) { assertFalse(selection.isCurrent()) }
